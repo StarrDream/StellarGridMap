@@ -191,7 +191,7 @@ namespace GridMap.Building
             center.x += offsetX;
             center.z += offsetZ;
 
-            GameObject buildingGO = CreateBuildingGameObject(currentBuilding, center);
+            GameObject buildingGO = CreateBuildingGameObject(currentBuilding, center, currentSize, isRotated);
             if (buildingParent == null)
             {
                 buildingParent = new GameObject("Buildings").transform;
@@ -217,10 +217,11 @@ namespace GridMap.Building
             Debug.Log($"[GridBuildingSystem] 放置 '{currentBuilding.buildingName}' 于 {origin}, 旋转={isRotated}, 尺寸={currentSize}。");
         }
 
-        private GameObject CreateBuildingGameObject(BuildingDataSO data, Vector3 worldPos)
+        private GameObject CreateBuildingGameObject(BuildingDataSO data, Vector3 worldPos, Vector2Int placedSize, bool rotated)
         {
             GameObject go = new GameObject(data.buildingName);
             go.transform.position = worldPos;
+            if (rotated) go.transform.rotation = Quaternion.Euler(0, 90, 0);
 
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null || !shader.isSupported)
@@ -401,7 +402,9 @@ namespace GridMap.Building
 
         private static bool IsMouseOverUI()
         {
-            return Input.mousePosition.x < 220 && Input.mousePosition.y > Screen.height - 420;
+            // IMGUI windows consume mouse input automatically,
+            // but we also check if mouse is in left panel area
+            return Input.mousePosition.x < 560 && Input.mousePosition.y < Screen.height - 40;
         }
     }
 

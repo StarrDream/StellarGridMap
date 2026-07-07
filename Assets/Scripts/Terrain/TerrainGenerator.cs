@@ -41,9 +41,14 @@ namespace GridMap.Terrain
             heightMap = new float[cachedWidth, cachedHeight];
             moistureMap = new float[cachedWidth, cachedHeight];
 
+            // 噪声 scale 跟地图尺寸成比例，保证大地图也有连续的地貌群系
+            // 大约 3-4 个主要地貌特征跨越整张地图
+            float elevScale = Mathf.Max(terrainData.elevationScale, cachedWidth / 3.5f);
+            float moistScale = Mathf.Max(terrainData.moistureScale, cachedWidth / 4f);
+
             float[,] rawElev = NoiseGenerator.GenerateNoiseMap(
                 cachedWidth, cachedHeight,
-                terrainData.elevationScale, terrainData.elevationOctaves,
+                elevScale, terrainData.elevationOctaves,
                 terrainData.elevationPersistence, terrainData.elevationLacunarity,
                 terrainData.seed, Vector2.zero);
 
@@ -57,7 +62,7 @@ namespace GridMap.Terrain
 
             float[,] rawMoist = NoiseGenerator.GenerateNoiseMap(
                 cachedWidth, cachedHeight,
-                terrainData.moistureScale, terrainData.moistureOctaves,
+                moistScale, terrainData.moistureOctaves,
                 terrainData.moisturePersistence, terrainData.moistureLacunarity,
                 terrainData.seed + 1000, Vector2.zero);
 

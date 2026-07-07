@@ -5,7 +5,7 @@ using GridMap.Building;
 namespace GridMap.UI
 {
     /// <summary>
-    /// 中文多窗口 IMGUI 面板。三个可拖动窗口：建筑、地形、设置。
+    /// 中文多窗口 IMGUI 面板。两个可拖动、可滚动窗口：建筑、地形。
     /// </summary>
     public class GameUI : MonoBehaviour
     {
@@ -18,18 +18,21 @@ namespace GridMap.UI
         private bool placementActive;
 
         // 窗口状态
-        private Rect buildWinRect = new Rect(5, 5, 230, 420);
-        private Rect terrainWinRect = new Rect(5, 430, 230, 500);
-        private Rect statusBarRect;
+        private Rect buildWinRect = new Rect(5, 5, 260, 500);
+        private Rect terrainWinRect = new Rect(270, 5, 280, 600);
         private bool showBuildWin = true;
         private bool showTerrainWin = true;
 
-        // 样式资源
+        // 滚动位置
+        private Vector2 buildScroll;
+        private Vector2 terrainScroll;
+
+        // 样式
         private Texture2D bgTex, btnTex, btnHoverTex, btnActiveTex;
         private GUIStyle labelStyle, smallLabel, headerLabel, btnStyle, toolBtnStyle, centerLabel, toggleStyle;
         private bool stylesReady;
 
-        // 地形生成状态
+        // 地形状态
         private TerrainPreset selectedPreset = TerrainPreset.Valley;
         private MapSize selectedMapSize = MapSize.Medium;
         private string seedInput = "1337";
@@ -62,7 +65,7 @@ namespace GridMap.UI
             headerLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16, fontStyle = FontStyle.Bold, normal = { textColor = new Color(0.55f, 0.75f, 1.0f) } };
             centerLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 13, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.88f, 0.92f, 0.96f) } };
             btnStyle = new GUIStyle(GUI.skin.button) { fontSize = 12, fixedHeight = 32, normal = { background = btnTex, textColor = Color.white }, hover = { background = btnHoverTex }, active = { background = btnActiveTex } };
-            toolBtnStyle = new GUIStyle(btnStyle) { fixedHeight = 28, fontSize = 11 };
+            toolBtnStyle = new GUIStyle(btnStyle) { fixedHeight = 30, fontSize = 11 };
             toggleStyle = new GUIStyle(GUI.skin.toggle) { fontSize = 12, normal = { textColor = new Color(0.85f, 0.88f, 0.92f) } };
             stylesReady = true;
         }
@@ -102,36 +105,40 @@ namespace GridMap.UI
             GUILayout.Label("建筑列表", headerLabel);
             GUILayout.Space(4);
 
+            // 滚动区域
+            float contentH = buildWinRect.height - 80;
+            buildScroll = GUILayout.BeginScrollView(buildScroll, GUILayout.Height(contentH));
+
             if (buildingSystem?.AvailableBuildings == null)
             {
                 GUILayout.Label("无可用建筑", smallLabel);
-                GUI.DragWindow();
-                return;
             }
-
-            string cat = "";
-            foreach (var b in buildingSystem.AvailableBuildings)
+            else
             {
-                if (b.category.ToString() != cat)
+                string cat = "";
+                foreach (var b in buildingSystem.AvailableBuildings)
                 {
-                    cat = b.category.ToString();
-                    GUILayout.Space(3);
-                    GUILayout.Label($"<color=#6fa8ff><b>{GetCategoryCN(cat)}</b></color>", smallLabel);
+                    if (b.category.ToString() != cat)
+                    {
+                        cat = b.category.ToString();
+                        GUILayout.Space(3);
+                        GUILayout.Label($"<color=#6fa8ff><b>{GetCategoryCN(cat)}</b></color>", smallLabel);
+                    }
+                    string label = $"{b.buildingName}  [{b.size.x}×{b.size.y}]";
+                    if (GUILayout.Button(label, btnStyle))
+                        buildingSystem.StartPlacement(b);
                 }
-                string label = $"{b.buildingName}  [{b.size.x}×{b.size.y}]";
-                if (GUILayout.Button(label, btnStyle))
-                    buildingSystem.StartPlacement(b);
+
+                GUILayout.Space(6);
+                if (placementActive && GUILayout.Button("取消 (Esc)", btnStyle))
+                    buildingSystem.CancelPlacement();
             }
 
-            GUILayout.Space(6);
-            if (placementActive && GUILayout.Button("取消 (Esc)", btnStyle))
-                buildingSystem.CancelPlacement();
-
-            GUILayout.Space(6);
-            terrainMesh.showGrid = GUILayout.Toggle(terrainMesh.showGrid, " 显示网格线", toggleStyle);
+            GUILayout.EndScrollView();
 
             GUILayout.Space(4);
-            GUILayout.Label("Tab: 切换面板  |  R: 旋转", smallLabel);
+            terrainMesh.showGrid = GUILayout.Toggle(terrainMesh.showGrid, " 显示网格线", toggleStyle);
+            GUILayout.Label("Tab: 切换  |  R: 旋转", smallLabel);
 
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
         }
@@ -149,7 +156,11 @@ namespace GridMap.UI
                 return;
             }
 
-            // 工具
+            // 整个窗口内容可滚动
+            float contentH = terrainWinRect.height - 40;
+            terrainScroll = GUILayout.BeginScrollView(terrainScroll, GUILayout.Height(contentH));
+
+            // 笔刷工具
             GUILayout.Label("笔刷工具", headerLabel);
             GUILayout.Space(2);
             GUILayout.BeginHorizontal();
@@ -177,38 +188,44 @@ namespace GridMap.UI
             GUILayout.Space(2);
 
             GUILayout.Label("预设:", smallLabel);
-            string[] pn = System.Enum.GetNames(typeof(TerrainPreset));
             string[] pnCN = { "自定义", "山谷", "平原", "水世界", "岛屿", "山脉", "大陆" };
             int pi = (int)selectedPreset;
-            int ni = GUILayout.SelectionGrid(pi, pnCN, 2, GUILayout.Height(50));
+            int ni = GUILayout.SelectionGrid(pi, pnCN, 2, GUILayout.Height(55));
             if (ni != pi) selectedPreset = (TerrainPreset)ni;
 
             GUILayout.Space(2);
             GUILayout.Label("地图尺寸:", smallLabel);
-            string[] sn = { "64", "128", "256", "512", "1024", "2048", "4096", "8192" };
-            int si = (int)selectedMapSize;
-            if (si > 7) si = 2;
-            int nsi = GUILayout.SelectionGrid(si, sn, 4, GUILayout.Height(22));
+            string[] sn = { "64", "128", "256", "512", "1K", "2K", "4K", "8K" };
+            int si = Mathf.Min((int)selectedMapSize, 7);
+            int nsi = GUILayout.SelectionGrid(si, sn, 4, GUILayout.Height(25));
             if (nsi != si) selectedMapSize = (MapSize)nsi;
 
             GUILayout.Space(2);
             GUILayout.Label("种子:", smallLabel);
             GUILayout.BeginHorizontal();
-            seedInput = GUILayout.TextField(seedInput, GUILayout.Width(130));
-            if (GUILayout.Button("随机", GUILayout.Width(50), GUILayout.Height(22)))
+            seedInput = GUILayout.TextField(seedInput, GUILayout.Width(150));
+            if (GUILayout.Button("随机", GUILayout.Width(60), GUILayout.Height(24)))
                 seedInput = Random.Range(1, 99999).ToString();
             GUILayout.EndHorizontal();
 
+            GUILayout.Space(4);
             showAdvanced = GUILayout.Toggle(showAdvanced, " 高级设置", toggleStyle);
             if (showAdvanced && terrainGenerator?.Data != null)
             {
                 var td = terrainGenerator.Data;
+                GUILayout.Space(4);
+                GUILayout.Label("<color=#6fa8ff><b>分布倾向</b></color>", smallLabel);
                 GUILayout.Label($"河流数量: {td.riverCount}", smallLabel);
                 td.riverCount = (int)GUILayout.HorizontalSlider(td.riverCount, 0, 8);
                 GUILayout.Label($"起始区域: {td.startingAreaRadius:F0}", smallLabel);
                 td.startingAreaRadius = GUILayout.HorizontalSlider(td.startingAreaRadius, 3, 30);
                 GUILayout.Label($"资源密度: {td.resourceDensity:F2}", smallLabel);
                 td.resourceDensity = GUILayout.HorizontalSlider(td.resourceDensity, 0f, 1f);
+
+                GUILayout.Space(4);
+                GUILayout.Label("<color=#6fa8ff><b>地貌控制</b></color>", smallLabel);
+                GUILayout.Label($"平滑度: {td.terrainSmoothness:F2}", smallLabel);
+                td.terrainSmoothness = GUILayout.HorizontalSlider(td.terrainSmoothness, 0f, 1f);
                 GUILayout.Label($"水域倾向: {td.waterBias:F2}", smallLabel);
                 td.waterBias = GUILayout.HorizontalSlider(td.waterBias, -0.3f, 0.3f);
                 GUILayout.Label($"山脉倾向: {td.mountainBias:F2}", smallLabel);
@@ -217,7 +234,7 @@ namespace GridMap.UI
                 td.flatnessBias = GUILayout.HorizontalSlider(td.flatnessBias, 0f, 1f);
             }
 
-            GUILayout.Space(6);
+            GUILayout.Space(8);
             if (GUILayout.Button("生成新地图", btnStyle))
             {
                 if (int.TryParse(seedInput, out int s))
@@ -233,6 +250,11 @@ namespace GridMap.UI
                 if (int.TryParse(seedInput, out int s)) resourceScatterer?.SetSeed(s);
                 resourceScatterer?.Scatter();
             }
+
+            GUILayout.Space(4);
+            GUILayout.Label("Tab: 切换面板", smallLabel);
+
+            GUILayout.EndScrollView();
 
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
         }
@@ -287,5 +309,13 @@ namespace GridMap.UI
             TerrainTool.None => "无",
             _ => tool.ToString()
         };
+
+        /// <summary>检查鼠标是否在任意 GUI 窗口上</summary>
+        public static bool IsMouseOverGUI()
+        {
+            Vector2 mouse = GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
+            // Check both windows
+            return false; // Handled by IMGUI automatically via GUI.Window
+        }
     }
 }

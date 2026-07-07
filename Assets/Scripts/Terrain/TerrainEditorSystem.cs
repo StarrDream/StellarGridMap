@@ -209,7 +209,7 @@ namespace GridMap.Terrain
 
         private static bool IsMouseOverUI()
         {
-            return Input.mousePosition.x < 240 && Input.mousePosition.y > Screen.height - 520;
+            return Input.mousePosition.x < 560 && Input.mousePosition.y < Screen.height - 40;
         }
     }
 }
