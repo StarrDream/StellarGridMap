@@ -8,6 +8,10 @@ namespace GridMap.Module.Config
     [CreateAssetMenu(fileName = "GridMapConfig", menuName = "GridMap/总配置")]
     public class GridMapConfigSO : ScriptableObject
     {
+        [Header("地貌注册表")]
+        [Tooltip("管理所有地貌定义，ID自动生成。建筑和资源通过此注册表的ID关联地貌。")]
+        public BiomeRegistrySO biomeRegistry;
+
         [Header("地形配置")]
         public TerrainConfigSO terrainConfig;
 
@@ -28,7 +32,8 @@ namespace GridMap.Module.Config
         {
             var config = CreateInstance<GridMapConfigSO>();
             config.terrainConfig = CreateInstance<TerrainConfigSO>();
-            config.biomeTextureConfig = BiomeTextureConfigSO.CreateDefault();
+            config.biomeRegistry = BiomeRegistrySO.CreateDefault();
+            config.biomeTextureConfig = BiomeTextureConfigSO.CreateDefault(config.biomeRegistry);
             config.buildings = new BuildingDataSO[0];
             config.resources = new ResourceNodeSO[0];
             config.presets = new PresetConfigSO[0];

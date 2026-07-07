@@ -4,9 +4,9 @@ using UnityEngine;
 namespace GridMap.Terrain
 {
     /// <summary>
-    /// 地貌注册表 SO。管理所有地貌定义，用 int ID 索引。
-    /// 开发者可通过 EditorWindow 添加/删除/排序地貌。
-    /// 内置 8 种默认地貌，也可自定义。
+    /// 地貌注册表 SO。统一管理所有地貌定义。
+    /// 每个地貌的 ID 在添加时自动生成（随机唯一），用户无需手动指定。
+    /// 建筑、资源、地形生成器都通过 BiomeRegistrySO 获取地貌信息。
     /// </summary>
     [CreateAssetMenu(fileName = "BiomeRegistry", menuName = "GridMap/地貌注册表")]
     public class BiomeRegistrySO : ScriptableObject
@@ -14,7 +14,54 @@ namespace GridMap.Terrain
         [SerializeField]
         public List<BiomeDefSO> biomes = new List<BiomeDefSO>();
 
-        /// <summary>根据 ID 获取地貌定义</summary>
+        /// <summary>所有已使用的 ID，用于确保唯一性</summary>
+        [SerializeField]
+        private List<int> usedIds = new List<int>();
+
+        /// <summary>生成一个新的唯一 ID</summary>
+        public int GenerateUniqueId()
+        {
+            int id;
+            do
+            {
+                // 生成 10000-99999 范围的随机 ID
+                id = Random.Range(10000, 100000);
+            } while (usedIds.Contains(id));
+            usedIds.Add(id);
+            return id;
+        }
+
+        /// <summary>添加新地貌，自动分配 ID</summary>
+        public BiomeDefSO AddBiome(string displayName)
+        {
+            var def = ScriptableObject.CreateInstance<BiomeDefSO>();
+            def.id = GenerateUniqueId();
+            def.displayName = displayName;
+            biomes.Add(def);
+            return def;
+        }
+
+        /// <summary>添加已有定义（从外部 SO 拖入）</summary>
+        public void RegisterBiome(BiomeDefSO def)
+        {
+            if (def == null) return;
+            if (!usedIds.Contains(def.id))
+            {
+                usedIds.Add(def.id);
+                biomes.Add(def);
+            }
+        }
+
+        /// <summary>移除地貌</summary>
+        public void RemoveBiome(BiomeDefSO def)
+        {
+            if (def == null) return;
+            biomes.Remove(def);
+            usedIds.Remove(def.id);
+        }
+
+        // ─── 查询 API ───
+
         public BiomeDefSO Get(int id)
         {
             foreach (var b in biomes)
@@ -22,32 +69,29 @@ namespace GridMap.Terrain
             return null;
         }
 
-        /// <summary>根据 ID 获取名称</summary>
-        public string GetName(int id)
+        public string GetName(int id) => Get(id)?.displayName ?? "Unknown";
+        public Color GetColor(int id) => Get(id)?.color ?? Color.magenta;
+        public int GetPathCost(int id) => Get(id)?.pathCost ?? 255;
+        public bool IsWater(int id) => Get(id)?.isWater ?? false;
+
+        public int Count => biomes.Count;
+
+        /// <summary>获取所有地貌的 ID 数组</summary>
+        public int[] GetAllIds()
         {
-            var b = Get(id);
-            return b != null ? b.displayName : "Unknown";
+            var ids = new int[biomes.Count];
+            for (int i = 0; i < biomes.Count; i++)
+                ids[i] = biomes[i] != null ? biomes[i].id : -1;
+            return ids;
         }
 
-        /// <summary>根据 ID 获取颜色</summary>
-        public Color GetColor(int id)
+        /// <summary>获取所有地貌的名称数组（用于 UI 显示）</summary>
+        public string[] GetAllNames()
         {
-            var b = Get(id);
-            return b != null ? b.color : Color.magenta;
-        }
-
-        /// <summary>根据 ID 获取寻路成本</summary>
-        public int GetPathCost(int id)
-        {
-            var b = Get(id);
-            return b != null ? b.pathCost : 255;
-        }
-
-        /// <summary>该 ID 是否是水域</summary>
-        public bool IsWater(int id)
-        {
-            var b = Get(id);
-            return b != null && b.isWater;
+            var names = new string[biomes.Count];
+            for (int i = 0; i < biomes.Count; i++)
+                names[i] = biomes[i] != null ? biomes[i].displayName : "Unknown";
+            return names;
         }
 
         /// <summary>检查 id 是否在给定的 ID 列表中</summary>
@@ -58,34 +102,36 @@ namespace GridMap.Terrain
             return false;
         }
 
-        /// <summary>创建默认的 8 种地貌并返回列表</summary>
+        /// <summary>创建默认注册表（8种内置地貌，ID随机生成）</summary>
         public static BiomeRegistrySO CreateDefault()
         {
             var reg = CreateInstance<BiomeRegistrySO>();
-            reg.biomes = new List<BiomeDefSO>
+            var defaults = new (string name, Color color, int pathCost, bool isWater)[]
             {
-                Create(0, "深水", new Color(0.04f, 0.10f, 0.28f), 255, true),
-                Create(1, "浅水", new Color(0.12f, 0.28f, 0.50f), 200, true),
-                Create(2, "沙地", new Color(0.68f, 0.60f, 0.38f), 120, false),
-                Create(3, "草地", new Color(0.22f, 0.42f, 0.12f), 50, false),
-                Create(4, "森林", new Color(0.14f, 0.32f, 0.10f), 80, false),
-                Create(5, "密林", new Color(0.08f, 0.20f, 0.06f), 120, false),
-                Create(6, "岩石", new Color(0.32f, 0.28f, 0.22f), 150, false),
-                Create(7, "雪地", new Color(0.86f, 0.88f, 0.92f), 180, false),
+                ("深水", new Color(0.04f, 0.10f, 0.28f), 255, true),
+                ("浅水", new Color(0.12f, 0.28f, 0.50f), 200, true),
+                ("沙地", new Color(0.68f, 0.60f, 0.38f), 120, false),
+                ("草地", new Color(0.22f, 0.42f, 0.12f), 50, false),
+                ("森林", new Color(0.14f, 0.32f, 0.10f), 80, false),
+                ("密林", new Color(0.08f, 0.20f, 0.06f), 120, false),
+                ("岩石", new Color(0.32f, 0.28f, 0.22f), 150, false),
+                ("雪地", new Color(0.86f, 0.88f, 0.92f), 180, false),
             };
+            foreach (var d in defaults)
+                reg.AddBiome(d.name).Setup(d.color, d.pathCost, d.isWater);
             return reg;
         }
+    }
 
-        private static BiomeDefSO Create(int id, string name, Color color, int pathCost, bool isWater)
+    public static class BiomeDefSOExtensions
+    {
+        public static BiomeDefSO Setup(this BiomeDefSO def, Color color, int pathCost, bool isWater)
         {
-            var b = CreateInstance<BiomeDefSO>();
-            b.id = id;
-            b.displayName = name;
-            b.color = color;
-            b.pathCost = pathCost;
-            b.isWater = isWater;
-            b.variationColor = Color.Lerp(color, Color.white, 0.2f);
-            return b;
+            def.color = color;
+            def.pathCost = pathCost;
+            def.isWater = isWater;
+            def.variationColor = Color.Lerp(color, Color.white, 0.2f);
+            return def;
         }
     }
 }
