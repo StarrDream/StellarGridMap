@@ -33,7 +33,7 @@ namespace GridMap.Module.Config
             var config = CreateInstance<GridMapConfigSO>();
             config.terrainConfig = CreateInstance<TerrainConfigSO>();
             config.biomeRegistry = BiomeRegistrySO.CreateDefault();
-            config.biomeTextureConfig = BiomeTextureConfigSO.CreateDefault(config.biomeRegistry);
+            config.biomeTextureConfig = CreateInstance<BiomeTextureConfigSO>();
             config.buildings = new BuildingDataSO[0];
             config.resources = new ResourceNodeSO[0];
             config.presets = new PresetConfigSO[0];

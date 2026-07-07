@@ -223,84 +223,73 @@ namespace GridMap.Module.Editor
 
         private void DrawBiomeTextureTab()
         {
-            if (config?.biomeTextureConfig == null) { EditorGUILayout.LabelField("请先初始化"); return; }
+            if (config == null) { EditorGUILayout.LabelField("请先初始化"); return; }
+            var reg = config.biomeRegistry;
             var btc = config.biomeTextureConfig;
-            var reg = config?.biomeRegistry;
 
-            EditorGUILayout.LabelField("贴图参数", EditorStyles.boldLabel);
-            btc.textureTileSize = EditorGUILayout.IntField("贴图分辨率", btc.textureTileSize);
-            btc.pixelsPerCell = EditorGUILayout.IntSlider("每格像素", btc.pixelsPerCell, 2, 16);
-
-            EditorGUILayout.Space();
-            EditorGUILayout.HelpBox("地貌ID自动生成，无需手动指定。添加新地貌后可在资源和建筑中通过名称选择。\n同时管理地貌注册表（寻路成本、是否水域等属性）。", MessageType.Info);
-            EditorGUILayout.Space();
-
-            // ── 地貌注册表 ──
-            if (reg != null)
+            if (reg == null)
             {
-                EditorGUILayout.LabelField("地貌注册表", EditorStyles.boldLabel);
-                for (int i = 0; i < reg.biomes.Count; i++)
+                EditorGUILayout.LabelField("地貌注册表未创建");
+                if (GUILayout.Button("创建地貌注册表", GUILayout.Height(28)))
                 {
-                    var def = reg.biomes[i];
-                    if (def == null) continue;
-                    EditorGUILayout.BeginVertical("box");
-
-                    EditorGUILayout.BeginHorizontal();
-                    EditorGUILayout.LabelField(def.displayName, EditorStyles.boldLabel);
-                    EditorGUILayout.LabelField("ID: " + def.id, EditorStyles.miniLabel, GUILayout.Width(120));
-                    if (GUILayout.Button("删除", GUILayout.Width(50)))
-                    {
-                        // 同时从注册表和贴图配置中移除
-                        reg.RemoveBiome(def);
-                        var entry = btc.GetEntry(def.id);
-                        if (entry != null) btc.biomes.Remove(entry);
-                        EditorUtility.SetDirty(reg);
-                        EditorUtility.SetDirty(btc);
-                        EditorGUILayout.EndHorizontal();
-                        EditorGUILayout.EndVertical();
-                        break;
-                    }
-                    EditorGUILayout.EndHorizontal();
-
-                    def.displayName = EditorGUILayout.TextField("名称", def.displayName);
-                    def.color = EditorGUILayout.ColorField("标识色", def.color);
-                    def.isWater = EditorGUILayout.Toggle("是否水域", def.isWater);
-                    def.pathCost = EditorGUILayout.IntSlider("寻路成本", def.pathCost, 0, 255);
-
-                    EditorGUILayout.EndVertical();
-                    EditorGUILayout.Space();
+                    reg = BiomeRegistrySO.CreateDefault();
+                    AssetDatabase.CreateAsset(reg, BasePath + "/BiomeRegistry.asset");
+                    AssetDatabase.SaveAssets();
+                    config.biomeRegistry = reg;
+                    EditorUtility.SetDirty(config);
                 }
-
-                if (GUILayout.Button("+ 添加地貌", GUILayout.Height(28)))
-                {
-                    var def = reg.AddBiome("新地貌");
-                    btc.AddEntry(reg, "新地貌");
-                    EditorUtility.SetDirty(reg);
-                    EditorUtility.SetDirty(btc);
-                }
+                return;
             }
 
-            // ── 贴图参数（只读ID + 贴图配置）──
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("贴图配置", EditorStyles.boldLabel);
-            for (int i = 0; i < btc.biomes.Count; i++)
+            // 全局贴图参数
+            if (btc != null)
             {
-                var b = btc.biomes[i];
+                EditorGUILayout.LabelField("贴图渲染参数", EditorStyles.boldLabel);
+                btc.textureTileSize = EditorGUILayout.IntField("贴图分辨率", btc.textureTileSize);
+                btc.pixelsPerCell = EditorGUILayout.IntSlider("每格像素", btc.pixelsPerCell, 2, 16);
+                EditorGUILayout.Space();
+            }
+
+            EditorGUILayout.HelpBox("每个地貌有唯一递增 ID。添加新地貌后，资源和建筑可通过名称选择。", MessageType.Info);
+            EditorGUILayout.Space();
+
+            // 地貌列表（注册表 + 贴图参数合一）
+            EditorGUILayout.LabelField("地貌列表 (" + reg.biomes.Count + ")", EditorStyles.boldLabel);
+
+            for (int i = 0; i < reg.biomes.Count; i++)
+            {
+                var b = reg.biomes[i];
                 if (b == null) continue;
                 EditorGUILayout.BeginVertical("box");
 
+                // 标题行：名称 + ID + 删除
                 EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField(b.displayName, EditorStyles.boldLabel);
-                EditorGUILayout.LabelField("ID: " + b.biomeId, EditorStyles.miniLabel, GUILayout.Width(120));
+                EditorGUILayout.LabelField("ID: " + b.id, EditorStyles.miniLabel, GUILayout.Width(80));
+                if (GUILayout.Button("删除", GUILayout.Width(50)))
+                {
+                    reg.RemoveBiome(b.id);
+                    EditorUtility.SetDirty(reg);
+                    EditorGUILayout.EndHorizontal();
+                    EditorGUILayout.EndVertical();
+                    break;
+                }
                 EditorGUILayout.EndHorizontal();
 
+                // 基本信息
                 b.displayName = EditorGUILayout.TextField("名称", b.displayName);
+                b.color = EditorGUILayout.ColorField("标识色", b.color);
+                b.isWater = EditorGUILayout.Toggle("是否水域", b.isWater);
+                b.pathCost = EditorGUILayout.IntSlider("寻路成本", b.pathCost, 0, 255);
+
+                // 贴图参数
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("贴图", EditorStyles.boldLabel);
                 var newTex = (Texture2D)EditorGUILayout.ObjectField("自定义贴图", b.customTexture, typeof(Texture2D), false);
-                if (newTex != b.customTexture) { b.customTexture = newTex; EditorUtility.SetDirty(btc); }
+                if (newTex != b.customTexture) { b.customTexture = newTex; EditorUtility.SetDirty(reg); }
 
                 if (b.customTexture == null)
                 {
-                    b.baseColor = EditorGUILayout.ColorField("基础色", b.baseColor);
                     b.variationColor = EditorGUILayout.ColorField("变化色", b.variationColor);
                     b.noiseScale = EditorGUILayout.Slider("噪声缩放", b.noiseScale, 0.01f, 0.2f);
                     b.variationStrength = EditorGUILayout.Slider("变化强度", b.variationStrength, 0, 1);
@@ -314,7 +303,13 @@ namespace GridMap.Module.Editor
                 EditorGUILayout.Space();
             }
 
-            if (GUI.changed) { EditorUtility.SetDirty(btc); if (reg != null) EditorUtility.SetDirty(reg); }
+            if (GUILayout.Button("+ 添加地貌", GUILayout.Height(28)))
+            {
+                reg.AddBiome("新地貌");
+                EditorUtility.SetDirty(reg);
+            }
+
+            if (GUI.changed) EditorUtility.SetDirty(reg);
         }
 
         // ════════ Tab 3: 资源 ════════
@@ -663,18 +658,11 @@ namespace GridMap.Module.Editor
             {
                 config.biomeRegistry = BiomeRegistrySO.CreateDefault();
                 AssetDatabase.CreateAsset(config.biomeRegistry, BasePath + "/BiomeRegistry.asset");
-                // 保存默认地貌定义 SO
-                for (int i = 0; i < config.biomeRegistry.biomes.Count; i++)
-                {
-                    var def = config.biomeRegistry.biomes[i];
-                    if (def != null)
-                        AssetDatabase.AddObjectToAsset(def, config.biomeRegistry);
-                }
             }
 
             if (config.biomeTextureConfig == null)
             {
-                config.biomeTextureConfig = BiomeTextureConfigSO.CreateDefault(config.biomeRegistry);
+                config.biomeTextureConfig = CreateInstance<BiomeTextureConfigSO>();
                 AssetDatabase.CreateAsset(config.biomeTextureConfig, BasePath + "/BiomeTextureConfig.asset");
             }
             EditorUtility.SetDirty(config);

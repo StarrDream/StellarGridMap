@@ -5,67 +5,46 @@ namespace GridMap.Terrain
 {
     /// <summary>
     /// 地貌注册表 SO。统一管理所有地貌定义。
-    /// 每个地貌的 ID 在添加时自动生成（随机唯一），用户无需手动指定。
-    /// 建筑、资源、地形生成器都通过 BiomeRegistrySO 获取地貌信息。
+    /// ID 自动递增（1, 2, 3...），全局唯一。
+    /// 建筑、资源、地形生成器都通过此注册表获取地貌信息。
     /// </summary>
     [CreateAssetMenu(fileName = "BiomeRegistry", menuName = "GridMap/地貌注册表")]
     public class BiomeRegistrySO : ScriptableObject
     {
         [SerializeField]
-        public List<BiomeDefSO> biomes = new List<BiomeDefSO>();
+        public List<BiomeDef> biomes = new List<BiomeDef>();
 
-        /// <summary>所有已使用的 ID，用于确保唯一性</summary>
-        [SerializeField]
-        private List<int> usedIds = new List<int>();
+        private int nextId = 1;
 
-        /// <summary>生成一个新的唯一 ID</summary>
-        public int GenerateUniqueId()
+        /// <summary>添加新地貌，ID自动递增</summary>
+        public BiomeDef AddBiome(string displayName)
         {
-            int id;
-            do
-            {
-                // 生成 10000-99999 范围的随机 ID
-                id = Random.Range(10000, 100000);
-            } while (usedIds.Contains(id));
-            usedIds.Add(id);
-            return id;
-        }
-
-        /// <summary>添加新地貌，自动分配 ID</summary>
-        public BiomeDefSO AddBiome(string displayName)
-        {
-            var def = ScriptableObject.CreateInstance<BiomeDefSO>();
-            def.id = GenerateUniqueId();
-            def.displayName = displayName;
+            // 确保 nextId 不与已有 ID 冲突
+            EnsureNextId();
+            var def = new BiomeDef { id = nextId, displayName = displayName };
             biomes.Add(def);
+            nextId++;
             return def;
         }
 
-        /// <summary>添加已有定义（从外部 SO 拖入）</summary>
-        public void RegisterBiome(BiomeDefSO def)
+        /// <summary>移除地貌</summary>
+        public void RemoveBiome(int id)
         {
-            if (def == null) return;
-            if (!usedIds.Contains(def.id))
-            {
-                usedIds.Add(def.id);
-                biomes.Add(def);
-            }
+            biomes.RemoveAll(b => b.id == id);
         }
 
-        /// <summary>移除地貌</summary>
-        public void RemoveBiome(BiomeDefSO def)
+        private void EnsureNextId()
         {
-            if (def == null) return;
-            biomes.Remove(def);
-            usedIds.Remove(def.id);
+            foreach (var b in biomes)
+                if (b.id >= nextId) nextId = b.id + 1;
         }
 
         // ─── 查询 API ───
 
-        public BiomeDefSO Get(int id)
+        public BiomeDef Get(int id)
         {
             foreach (var b in biomes)
-                if (b != null && b.id == id) return b;
+                if (b.id == id) return b;
             return null;
         }
 
@@ -76,21 +55,21 @@ namespace GridMap.Terrain
 
         public int Count => biomes.Count;
 
-        /// <summary>获取所有地貌的 ID 数组</summary>
+        /// <summary>获取所有地貌 ID 数组</summary>
         public int[] GetAllIds()
         {
             var ids = new int[biomes.Count];
             for (int i = 0; i < biomes.Count; i++)
-                ids[i] = biomes[i] != null ? biomes[i].id : -1;
+                ids[i] = biomes[i].id;
             return ids;
         }
 
-        /// <summary>获取所有地貌的名称数组（用于 UI 显示）</summary>
+        /// <summary>获取所有地貌名称（用于 UI）</summary>
         public string[] GetAllNames()
         {
             var names = new string[biomes.Count];
             for (int i = 0; i < biomes.Count; i++)
-                names[i] = biomes[i] != null ? biomes[i].displayName : "Unknown";
+                names[i] = biomes[i].displayName;
             return names;
         }
 
@@ -102,7 +81,7 @@ namespace GridMap.Terrain
             return false;
         }
 
-        /// <summary>创建默认注册表（8种内置地貌，ID随机生成）</summary>
+        /// <summary>创建默认注册表（8种内置地貌，ID 1-8）</summary>
         public static BiomeRegistrySO CreateDefault()
         {
             var reg = CreateInstance<BiomeRegistrySO>();
@@ -118,20 +97,14 @@ namespace GridMap.Terrain
                 ("雪地", new Color(0.86f, 0.88f, 0.92f), 180, false),
             };
             foreach (var d in defaults)
-                reg.AddBiome(d.name).Setup(d.color, d.pathCost, d.isWater);
+            {
+                var def = reg.AddBiome(d.name);
+                def.color = d.color;
+                def.pathCost = d.pathCost;
+                def.isWater = d.isWater;
+                def.variationColor = Color.Lerp(d.color, Color.white, 0.2f);
+            }
             return reg;
-        }
-    }
-
-    public static class BiomeDefSOExtensions
-    {
-        public static BiomeDefSO Setup(this BiomeDefSO def, Color color, int pathCost, bool isWater)
-        {
-            def.color = color;
-            def.pathCost = pathCost;
-            def.isWater = isWater;
-            def.variationColor = Color.Lerp(color, Color.white, 0.2f);
-            return def;
         }
     }
 }
