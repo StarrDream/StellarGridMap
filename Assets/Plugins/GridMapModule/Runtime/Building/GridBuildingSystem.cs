@@ -286,76 +286,16 @@ namespace GridMap.Building
             float d = data.size.y * 0.85f;
             float h = data.height;
 
-            // 默认 categoryId: 1=住房, 2=食物, 3=生产, 4=仓库, 5=装饰
-            int cat = data.categoryId;
-            bool isHousingOrProd = (cat == 1 || cat == 3);
-            bool isFood = (cat == 2);
-            bool isStorage = (cat == 4);
-            bool isDecorative = (cat == 5);
-
-            if (isHousingOrProd)
-            {
-                    // Walls
-                    AddPart(go, "Walls", PrimitiveType.Cube,
-                        new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
-                    // Pitched roof (rotated cube)
-                    var roof = AddPart(go, "Roof", PrimitiveType.Cube,
-                        new Vector3(w * 1.05f, 0.15f, d * 1.05f),
-                        new Vector3(0, h + 0.08f, 0.15f), roofMat);
-                    roof.transform.rotation = Quaternion.Euler(30, 0, 0);
-                    AddPart(go, "Chimney", PrimitiveType.Cube,
-                        new Vector3(0.15f, 0.4f, 0.15f),
-                        new Vector3(w * 0.3f, h + 0.35f, -d * 0.2f), detailMat);
-            }
-            else if (isFood)
-            {
-                    AddPart(go, "Walls", PrimitiveType.Cube,
-                        new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
-                    for (int fx = 0; fx < data.size.x; fx++)
-                    {
-                        for (int fy = 0; fy < data.size.y; fy++)
-                        {
-                            var cropMat = new Material(shader);
-                            cropMat.color = Color.Lerp(new Color(0.5f, 0.7f, 0.2f), new Color(0.8f, 0.75f, 0.3f), Random.value);
-                            AddPart(go, $"Crop_{fx}_{fy}", PrimitiveType.Cube,
-                                new Vector3(0.35f, 0.15f, 0.35f),
-                                new Vector3(fx - (data.size.x - 1) * 0.5f, h + 0.07f, fy - (data.size.y - 1) * 0.5f),
-                                cropMat);
-                        }
-                    }
-            }
-            else if (isStorage)
-            {
-                    AddPart(go, "Walls", PrimitiveType.Cube,
-                        new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
-                    var roof1 = AddPart(go, "Roof1", PrimitiveType.Cube,
-                        new Vector3(w * 1.05f, 0.2f, d * 0.55f),
-                        new Vector3(0, h + 0.1f, d * 0.2f), roofMat);
-                    roof1.transform.rotation = Quaternion.Euler(35, 0, 0);
-                    var roof2 = AddPart(go, "Roof2", PrimitiveType.Cube,
-                        new Vector3(w * 1.05f, 0.2f, d * 0.55f),
-                        new Vector3(0, h + 0.1f, -d * 0.2f), roofMat);
-                    roof2.transform.rotation = Quaternion.Euler(-35, 0, 0);
-            }
-            else if (isDecorative)
-            {
-                    var base_ = AddPart(go, "Base", PrimitiveType.Cylinder,
-                        new Vector3(0.7f, 0.3f, 0.7f), new Vector3(0, 0.15f, 0), wallMat);
-                    var waterMat = new Material(shader);
-                    waterMat.color = new Color(0.15f, 0.35f, 0.6f, 0.8f);
-                    AddPart(go, "WellWater", PrimitiveType.Cylinder,
-                        new Vector3(0.5f, 0.05f, 0.5f), new Vector3(0, 0.28f, 0), waterMat);
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float a = i * Mathf.PI / 2f + Mathf.PI / 4f;
-                        AddPart(go, $"Post_{i}", PrimitiveType.Cube,
-                            new Vector3(0.08f, 0.8f, 0.08f),
-                            new Vector3(Mathf.Cos(a) * 0.3f, 0.7f, Mathf.Sin(a) * 0.3f), detailMat);
-                    }
-                    var wellRoof = AddPart(go, "Roof", PrimitiveType.Cube,
-                        new Vector3(0.7f, 0.1f, 0.7f), new Vector3(0, 1.15f, 0), roofMat);
-                    wellRoof.transform.rotation = Quaternion.Euler(45, 0, 0);
-            }
+            // 无预制体时用默认外观。建筑外观应通过 prefab 自定义。
+            AddPart(go, "Walls", PrimitiveType.Cube,
+                new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
+            var roof = AddPart(go, "Roof", PrimitiveType.Cube,
+                new Vector3(w * 1.05f, 0.15f, d * 1.05f),
+                new Vector3(0, h + 0.08f, 0.15f), roofMat);
+            roof.transform.rotation = Quaternion.Euler(30, 0, 0);
+            AddPart(go, "Chimney", PrimitiveType.Cube,
+                new Vector3(0.15f, 0.4f, 0.15f),
+                new Vector3(w * 0.3f, h + 0.35f, -d * 0.2f), detailMat);
 
             return go;
         }

@@ -6,22 +6,12 @@ namespace GridMap.Terrain
     /// <summary>
     /// Generates terrain grid from multi-octave Perlin noise with smoothing,
     /// distribution biases, rivers, and starting area flattening.
-    /// Uses int biomeId instead of enum — fully data-driven via BiomeRegistrySO.
+    /// Biome determination is fully data-driven via BiomeRegistrySO.
     /// </summary>
     public class TerrainGenerator : MonoBehaviour
     {
         [SerializeField] private TerrainDataSO terrainData;
         [SerializeField] private BiomeRegistrySO biomeRegistry;
-
-        // 硬编码的默认地貌 ID (与 BiomeRegistrySO.CreateDefault 一致)
-        public const int BiomeDeepWater = 0;
-        public const int BiomeShallowWater = 1;
-        public const int BiomeSand = 2;
-        public const int BiomeGrass = 3;
-        public const int BiomeForest = 4;
-        public const int BiomeDenseForest = 5;
-        public const int BiomeRock = 6;
-        public const int BiomeSnow = 7;
 
         private TerrainCell[,] grid;
         private float[,] heightMap;
@@ -131,15 +121,19 @@ namespace GridMap.Terrain
             Generate();
         }
 
-        // ─── Editing API ───
-
-        public void ModifyHeight(int x, int y, float delta)
+        /// <summary>从注册表数据驱动判定地貌 ID</summary>
+        private int DetermineBiome(float elevation, float moisture)
         {
-            if (!InBounds(x, y)) return;
-            heightMap[x, y] = Mathf.Clamp01(heightMap[x, y] + delta);
-            UpdateCell(x, y);
+            if (biomeRegistry != null)
+                return biomeRegistry.DetermineBiome(elevation, moisture);
+
+            // fallback: 如果没有注册表，返回0
+            return 0;
         }
 
+        // ─── Editing API ───
+
+        public void ModifyHeight(int x, int y, float delta) { if (InBounds(x, y)) { heightMap[x, y] = Mathf.Clamp01(heightMap[x, y] + delta); UpdateCell(x, y); } }
         public void SetHeight(int x, int y, float height) { if (InBounds(x, y)) { heightMap[x, y] = Mathf.Clamp01(height); UpdateCell(x, y); } }
         public float GetHeight(int x, int y) => InBounds(x, y) ? heightMap[x, y] : 0f;
 
@@ -156,10 +150,7 @@ namespace GridMap.Terrain
             float avg = 0f; int count = 0;
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
-                {
-                    if (dx == 0 && dy == 0) continue;
-                    if (InBounds(x + dx, y + dy)) { avg += heightMap[x + dx, y + dy]; count++; }
-                }
+                { if (dx == 0 && dy == 0) continue; if (InBounds(x + dx, y + dy)) { avg += heightMap[x + dx, y + dy]; count++; } }
             if (count > 0) { avg /= count; heightMap[x, y] = Mathf.Lerp(heightMap[x, y], avg, lerp); UpdateCell(x, y); }
         }
 
@@ -210,23 +201,9 @@ namespace GridMap.Terrain
             return elevation - falloff * 0.6f;
         }
 
-        /// <summary>根据高度和湿度判定地貌 ID</summary>
-        private int DetermineBiome(float elevation, float moisture)
-        {
-            if (elevation < terrainData.seaLevel) return BiomeDeepWater;
-            if (elevation < terrainData.beachLevel) return BiomeShallowWater;
-            if (elevation < terrainData.beachLevel + 0.04f) return BiomeSand;
-            if (elevation > terrainData.snowLevel) return BiomeSnow;
-            if (elevation > terrainData.mountainLevel) return BiomeRock;
-            if (moisture > terrainData.denseForestMoistureThreshold) return BiomeDenseForest;
-            if (moisture > terrainData.forestMoistureThreshold) return BiomeForest;
-            return BiomeGrass;
-        }
-
-        public int GetBiomeId(int x, int y) => InBounds(x, y) ? grid[x, y].biomeId : BiomeDeepWater;
+        public int GetBiomeId(int x, int y) => InBounds(x, y) ? grid[x, y].biomeId : 0;
         public TerrainCell GetCell(int x, int y) => InBounds(x, y) ? grid[x, y] : default;
 
-        /// <summary>检查地貌 ID 是否在给定的 ID 列表中</summary>
         public bool IsBuildable(int x, int y, int[] allowedBiomes)
         {
             int id = GetBiomeId(x, y);
@@ -236,30 +213,16 @@ namespace GridMap.Terrain
         public bool IsWater(int x, int y)
         {
             int id = GetBiomeId(x, y);
-            // 检查 registry
             if (biomeRegistry != null) return biomeRegistry.IsWater(id);
-            return id == BiomeDeepWater || id == BiomeShallowWater;
+            return false;
         }
 
-        /// <summary>获取指定坐标的寻路成本 (0=最佳 255=不可通行)</summary>
         public int GetPathfindingCost(int x, int y)
         {
             if (!InBounds(x, y)) return 255;
             int id = grid[x, y].biomeId;
             if (biomeRegistry != null) return biomeRegistry.GetPathCost(id);
-            // fallback to old hardcoded values
-            return id switch
-            {
-                BiomeDeepWater => terrainData.pathCostDeepWater,
-                BiomeShallowWater => terrainData.pathCostShallowWater,
-                BiomeSand => terrainData.pathCostSand,
-                BiomeGrass => terrainData.pathCostGrass,
-                BiomeForest => terrainData.pathCostForest,
-                BiomeDenseForest => terrainData.pathCostDenseForest,
-                BiomeRock => terrainData.pathCostRock,
-                BiomeSnow => terrainData.pathCostSnow,
-                _ => 255
-            };
+            return 255;
         }
 
         public bool IsWalkable(int x, int y) => GetPathfindingCost(x, y) < 255;

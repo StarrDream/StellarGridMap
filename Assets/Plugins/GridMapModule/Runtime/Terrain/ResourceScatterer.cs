@@ -138,10 +138,10 @@ namespace GridMap.Terrain
             var recentPositions = new List<Vector2Int>();
 
             // 使用 typeId 决定 mesh/material (默认: typeId 1=树木, 2=石头)
-            Mesh mesh = null;
-            Material mat = null;
-            if (res.typeId == 1) { mesh = treeMesh; mat = treeMat; }
-            else if (res.typeId == 2) { mesh = stoneMesh; mat = stoneMat; }
+            // 无预制体时用程序化 mesh。有 prefab 的资源直接实例化预制体。
+            Mesh mesh = treeMesh; // 默认用树木 mesh
+            Material mat = treeMat;
+            if (res.typeId == 2) { mesh = stoneMesh; mat = stoneMat; }
 
             for (int y = 0; y < h; y++)
             {

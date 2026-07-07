@@ -21,17 +21,8 @@ namespace GridMap.Terrain
         // Backwards compat
         public bool showGrid { get => gridDisplayMode != GridDisplayMode.Off; set => gridDisplayMode = value ? GridDisplayMode.Full : GridDisplayMode.Off; }
 
-        private static readonly Color[] BiomeColors =
-        {
-            new Color(0.08f, 0.16f, 0.38f),
-            new Color(0.18f, 0.36f, 0.60f),
-            new Color(0.82f, 0.76f, 0.52f),
-            new Color(0.36f, 0.58f, 0.28f),
-            new Color(0.20f, 0.46f, 0.18f),
-            new Color(0.12f, 0.32f, 0.12f),
-            new Color(0.42f, 0.38f, 0.32f),
-            new Color(0.90f, 0.92f, 0.95f)
-        };
+        [Header("引用")]
+        [SerializeField] private BiomeRegistrySO biomeRegistry;
 
         private MeshFilter meshFilter;
         private MeshRenderer meshRenderer;
@@ -234,8 +225,8 @@ namespace GridMap.Terrain
 
         private float GetCellWorldHeight(TerrainCell cell)
         {
-            if (cell.biomeId == 0) return waterHeight - 2f;  // DeepWater
-            if (cell.biomeId == 1) return waterHeight - 0.6f;  // ShallowWater
+            bool isWater = biomeRegistry != null ? biomeRegistry.IsWater(cell.biomeId) : false;
+            if (isWater) return waterHeight - 2f;
             return waterHeight + cell.height * heightScale;
         }
 
@@ -291,7 +282,8 @@ namespace GridMap.Terrain
 
         public Color GetTerrainColor(int biomeId)
         {
-            return (biomeId >= 0 && biomeId < BiomeColors.Length) ? BiomeColors[biomeId] : Color.white;
+            if (biomeRegistry != null) return biomeRegistry.GetColor(biomeId);
+            return Color.white;
         }
 
         public void Clear()

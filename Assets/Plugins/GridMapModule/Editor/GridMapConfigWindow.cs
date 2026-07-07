@@ -197,8 +197,7 @@ namespace GridMap.Module.Editor
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("阈值", EditorStyles.boldLabel);
             tc.seaLevel = EditorGUILayout.Slider("海平面", tc.seaLevel, 0, 1);
-            tc.mountainLevel = EditorGUILayout.Slider("山脉线", tc.mountainLevel, 0, 1);
-            tc.snowLevel = EditorGUILayout.Slider("雪线", tc.snowLevel, 0, 1);
+            EditorGUILayout.LabelField("地貌阈值在「地貌贴图」Tab 的注册表中配置", EditorStyles.miniLabel);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("分布倾向", EditorStyles.boldLabel);
