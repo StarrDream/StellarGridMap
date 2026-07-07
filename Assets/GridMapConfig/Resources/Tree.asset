@@ -18,6 +18,7 @@ MonoBehaviour:
   density: 0.25
   minClusterSize: 1
   maxClusterSize: 5
+  prefab: {fileID: 0}
   primaryColor: {r: 0.18, g: 0.42, b: 0.15, a: 1}
   secondaryColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   minHeight: 1.2
