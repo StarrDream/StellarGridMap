@@ -118,11 +118,12 @@ namespace GridMap.UI
                 string cat = "";
                 foreach (var b in buildingSystem.AvailableBuildings)
                 {
-                    if (b.category.ToString() != cat)
+                    string catName = "分类" + b.categoryId;
+                    if (catName != cat)
                     {
-                        cat = b.category.ToString();
+                        cat = catName;
                         GUILayout.Space(3);
-                        GUILayout.Label($"<color=#6fa8ff><b>{GetCategoryCN(cat)}</b></color>", smallLabel);
+                        GUILayout.Label($"<color=#6fa8ff><b>{cat}</b></color>", smallLabel);
                     }
                     string label = $"{b.buildingName}  [{b.size.x}×{b.size.y}]";
                     if (GUILayout.Button(label, btnStyle))
@@ -291,15 +292,7 @@ namespace GridMap.UI
             return s;
         }
 
-        private static string GetCategoryCN(string cat) => cat switch
-        {
-            "Housing" => "住房",
-            "Food" => "食物",
-            "Production" => "生产",
-            "Storage" => "仓库",
-            "Decorative" => "装饰",
-            _ => cat
-        };
+        // GetCategoryCN removed — category is now int ID, displayed directly
 
         private static string GetToolCN(TerrainTool tool) => tool switch
         {

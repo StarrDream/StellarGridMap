@@ -286,10 +286,15 @@ namespace GridMap.Building
             float d = data.size.y * 0.85f;
             float h = data.height;
 
-            switch (data.category)
+            // 默认 categoryId: 1=住房, 2=食物, 3=生产, 4=仓库, 5=装饰
+            int cat = data.categoryId;
+            bool isHousingOrProd = (cat == 1 || cat == 3);
+            bool isFood = (cat == 2);
+            bool isStorage = (cat == 4);
+            bool isDecorative = (cat == 5);
+
+            if (isHousingOrProd)
             {
-                case BuildingCategory.Housing:
-                case BuildingCategory.Production:
                     // Walls
                     AddPart(go, "Walls", PrimitiveType.Cube,
                         new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
@@ -298,17 +303,14 @@ namespace GridMap.Building
                         new Vector3(w * 1.05f, 0.15f, d * 1.05f),
                         new Vector3(0, h + 0.08f, 0.15f), roofMat);
                     roof.transform.rotation = Quaternion.Euler(30, 0, 0);
-                    // Chimney
                     AddPart(go, "Chimney", PrimitiveType.Cube,
                         new Vector3(0.15f, 0.4f, 0.15f),
                         new Vector3(w * 0.3f, h + 0.35f, -d * 0.2f), detailMat);
-                    break;
-
-                case BuildingCategory.Food:
-                    // Low walls
+            }
+            else if (isFood)
+            {
                     AddPart(go, "Walls", PrimitiveType.Cube,
                         new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
-                    // Field pattern on top
                     for (int fx = 0; fx < data.size.x; fx++)
                     {
                         for (int fy = 0; fy < data.size.y; fy++)
@@ -321,13 +323,11 @@ namespace GridMap.Building
                                 cropMat);
                         }
                     }
-                    break;
-
-                case BuildingCategory.Storage:
-                    // Large warehouse
+            }
+            else if (isStorage)
+            {
                     AddPart(go, "Walls", PrimitiveType.Cube,
                         new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
-                    // Double-pitched roof
                     var roof1 = AddPart(go, "Roof1", PrimitiveType.Cube,
                         new Vector3(w * 1.05f, 0.2f, d * 0.55f),
                         new Vector3(0, h + 0.1f, d * 0.2f), roofMat);
@@ -336,18 +336,15 @@ namespace GridMap.Building
                         new Vector3(w * 1.05f, 0.2f, d * 0.55f),
                         new Vector3(0, h + 0.1f, -d * 0.2f), roofMat);
                     roof2.transform.rotation = Quaternion.Euler(-35, 0, 0);
-                    break;
-
-                case BuildingCategory.Decorative:
-                    // Well: circular base + small roof
+            }
+            else if (isDecorative)
+            {
                     var base_ = AddPart(go, "Base", PrimitiveType.Cylinder,
                         new Vector3(0.7f, 0.3f, 0.7f), new Vector3(0, 0.15f, 0), wallMat);
-                    // Water inside
                     var waterMat = new Material(shader);
                     waterMat.color = new Color(0.15f, 0.35f, 0.6f, 0.8f);
-                    var wellWater = AddPart(go, "WellWater", PrimitiveType.Cylinder,
+                    AddPart(go, "WellWater", PrimitiveType.Cylinder,
                         new Vector3(0.5f, 0.05f, 0.5f), new Vector3(0, 0.28f, 0), waterMat);
-                    // Posts + roof
                     for (int i = 0; i < 4; i++)
                     {
                         float a = i * Mathf.PI / 2f + Mathf.PI / 4f;
@@ -358,7 +355,6 @@ namespace GridMap.Building
                     var wellRoof = AddPart(go, "Roof", PrimitiveType.Cube,
                         new Vector3(0.7f, 0.1f, 0.7f), new Vector3(0, 1.15f, 0), roofMat);
                     wellRoof.transform.rotation = Quaternion.Euler(45, 0, 0);
-                    break;
             }
 
             return go;

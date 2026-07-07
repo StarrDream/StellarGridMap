@@ -6,12 +6,13 @@ namespace GridMap.Terrain
     public class ResourceNodeSO : ScriptableObject
     {
         [Header("信息")]
-        public ResourceType resourceType;
+        [Tooltip("资源类型 ID，对应 TypeDefRegistrySO 中的 id")]
+        public int typeId;
         public string displayName = "资源";
 
         [Header("分布")]
-        [Tooltip("可分布的地貌 ID 列表 (对应 BiomeRegistry 中的 id)")]
-        public int[] validBiomes = { 3, 4 };  // 默认草地、森林
+        [Tooltip("可分布的地貌 ID 列表 (对应 BiomeRegistrySO 中的 id)")]
+        public int[] validBiomes = { 3, 4 };
         [Range(0f, 1f)] public float density = 0.3f;
         public int minClusterSize = 1;
         public int maxClusterSize = 5;

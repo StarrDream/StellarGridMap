@@ -1,0 +1,103 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1bb1441a8fc0c2c45aee9edbf1f5f2d5, type: 3}
+  m_Name: BiomeRegistry
+  m_EditorClassIdentifier: 
+  biomes:
+  - id: 1
+    displayName: "\u6DF1\u6C34"
+    color: {r: 0.04, g: 0.1, b: 0.28, a: 1}
+    isWater: 1
+    pathCost: 255
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.23200001, g: 0.28, b: 0.424, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 2
+    displayName: "\u6D45\u6C34"
+    color: {r: 0.12, g: 0.28, b: 0.5, a: 1}
+    isWater: 1
+    pathCost: 200
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.296, g: 0.424, b: 0.6, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 3
+    displayName: "\u6C99\u5730"
+    color: {r: 0.68, g: 0.6, b: 0.38, a: 1}
+    isWater: 0
+    pathCost: 120
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.744, g: 0.68, b: 0.504, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 4
+    displayName: "\u8349\u5730"
+    color: {r: 0.22, g: 0.42, b: 0.12, a: 1}
+    isWater: 0
+    pathCost: 50
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.376, g: 0.536, b: 0.296, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 5
+    displayName: "\u68EE\u6797"
+    color: {r: 0.14, g: 0.32, b: 0.1, a: 1}
+    isWater: 0
+    pathCost: 80
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.312, g: 0.456, b: 0.28, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 6
+    displayName: "\u5BC6\u6797"
+    color: {r: 0.08, g: 0.2, b: 0.06, a: 1}
+    isWater: 0
+    pathCost: 120
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.264, g: 0.36, b: 0.248, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 7
+    displayName: "\u5CA9\u77F3"
+    color: {r: 0.32, g: 0.28, b: 0.22, a: 1}
+    isWater: 0
+    pathCost: 150
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.456, g: 0.424, b: 0.376, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 8
+    displayName: "\u96EA\u5730"
+    color: {r: 0.86, g: 0.88, b: 0.92, a: 1}
+    isWater: 0
+    pathCost: 180
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.888, g: 0.904, b: 0.936, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}

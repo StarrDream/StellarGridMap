@@ -8,14 +8,16 @@ namespace GridMap.Module.Config
     [CreateAssetMenu(fileName = "GridMapConfig", menuName = "GridMap/总配置")]
     public class GridMapConfigSO : ScriptableObject
     {
-        [Header("地貌注册表")]
-        [Tooltip("管理所有地貌定义，ID自动生成。建筑和资源通过此注册表的ID关联地貌。")]
+        [Header("注册表")]
+        [Tooltip("地貌注册表 — 地貌类型、颜色、贴图、寻路成本")]
         public BiomeRegistrySO biomeRegistry;
+        [Tooltip("资源类型注册表 — 资源分类（树木/石头/铁矿...）")]
+        public TypeDefRegistrySO resourceTypeRegistry;
+        [Tooltip("建筑分类注册表 — 建筑分类（住房/食物/生产...）")]
+        public TypeDefRegistrySO buildingCategoryRegistry;
 
-        [Header("地形配置")]
+        [Header("配置")]
         public TerrainConfigSO terrainConfig;
-
-        [Header("地貌贴图配置")]
         public BiomeTextureConfigSO biomeTextureConfig;
 
         [Header("建筑列表")]
@@ -27,13 +29,23 @@ namespace GridMap.Module.Config
         [Header("预设列表")]
         public PresetConfigSO[] presets;
 
-        /// <summary>创建带默认值的新配置</summary>
         public static GridMapConfigSO CreateDefault()
         {
             var config = CreateInstance<GridMapConfigSO>();
             config.terrainConfig = CreateInstance<TerrainConfigSO>();
             config.biomeRegistry = BiomeRegistrySO.CreateDefault();
             config.biomeTextureConfig = CreateInstance<BiomeTextureConfigSO>();
+            config.resourceTypeRegistry = TypeDefRegistrySO.CreateDefault(
+                ("树木", new Color(0.18f, 0.42f, 0.15f)),
+                ("石头", new Color(0.55f, 0.52f, 0.48f))
+            );
+            config.buildingCategoryRegistry = TypeDefRegistrySO.CreateDefault(
+                ("住房", new Color(0.72f, 0.50f, 0.28f)),
+                ("食物", new Color(0.55f, 0.78f, 0.20f)),
+                ("生产", new Color(0.38f, 0.25f, 0.12f)),
+                ("仓库", new Color(0.50f, 0.50f, 0.56f)),
+                ("装饰", new Color(0.25f, 0.55f, 0.85f))
+            );
             config.buildings = new BuildingDataSO[0];
             config.resources = new ResourceNodeSO[0];
             config.presets = new PresetConfigSO[0];

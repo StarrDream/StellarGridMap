@@ -1,17 +1,9 @@
 using System.Collections.Generic;
 using UnityEngine;
+using GridMap.Terrain;
 
 namespace GridMap.Building
 {
-    public enum BuildingCategory
-    {
-        Housing,
-        Food,
-        Production,
-        Storage,
-        Decorative
-    }
-
     /// <summary>建造区域判定规则</summary>
     public enum BuildZoneRule
     {
@@ -27,19 +19,19 @@ namespace GridMap.Building
     {
         [Header("基础信息")]
         public string buildingName = "新建筑";
-        public BuildingCategory category = BuildingCategory.Housing;
+        [Tooltip("建筑分类 ID，对应 TypeDefRegistrySO 中的 id")]
+        public int categoryId;
         [TextArea] public string description = "";
 
         [Header("尺寸 (网格)")]
         public Vector2Int size = new Vector2Int(1, 1);
 
         [Header("建造区域规则")]
-        [Tooltip("规则类型")]
         public BuildZoneRule zoneRule = BuildZoneRule.AnyOf;
-        [Tooltip("需要的地貌 ID 列表 (对应 BiomeRegistry 中的 id)")]
-        public int[] requiredBiomes = { 3 };       // 默认草地
+        [Tooltip("需要的地貌 ID 列表")]
+        public int[] requiredBiomes = { 3 };
         [Tooltip("禁止的地貌 ID 列表")]
-        public int[] forbiddenBiomes = { 0, 1 };    // 默认禁止深水浅水
+        public int[] forbiddenBiomes = { 1 };
 
         [Header("建造限制")]
         [Range(0f, 5f)] public float maxSlopeDiff = 1.5f;

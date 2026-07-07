@@ -318,8 +318,35 @@ namespace GridMap.Module.Editor
         {
             if (config == null) { EditorGUILayout.LabelField("请先初始化"); return; }
             if (config.resources == null) config.resources = new ResourceNodeSO[0];
+            var reg = config.resourceTypeRegistry;
 
-            EditorGUILayout.HelpBox("添加资源 SO 后可在下方配置全部参数。可拖入预制体替代程序化模型。", MessageType.Info);
+            // 资源类型注册表
+            if (reg != null)
+            {
+                EditorGUILayout.LabelField("资源类型注册表", EditorStyles.boldLabel);
+                for (int i = 0; i < reg.defs.Count; i++)
+                {
+                    var d = reg.defs[i];
+                    EditorGUILayout.BeginHorizontal("box");
+                    EditorGUILayout.LabelField("ID: " + d.id, EditorStyles.miniLabel, GUILayout.Width(60));
+                    d.displayName = EditorGUILayout.TextField(d.displayName, GUILayout.Width(100));
+                    d.color = EditorGUILayout.ColorField(d.color, GUILayout.Width(80));
+                    if (GUILayout.Button("删除", GUILayout.Width(50)))
+                    {
+                        reg.Remove(d.id);
+                        EditorUtility.SetDirty(reg);
+                    }
+                    EditorGUILayout.EndHorizontal();
+                }
+                if (GUILayout.Button("+ 添加资源类型", GUILayout.Height(24)))
+                {
+                    reg.Add("新类型");
+                    EditorUtility.SetDirty(reg);
+                }
+                EditorGUILayout.Space();
+            }
+
+            EditorGUILayout.HelpBox("添加资源 SO 后配置全部参数。类型和地貌都通过 ID 关联。", MessageType.Info);
             EditorGUILayout.Space();
 
             for (int i = 0; i < config.resources.Length; i++)
@@ -330,6 +357,7 @@ namespace GridMap.Module.Editor
 
                 EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField(r.displayName, EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("ID: " + r.typeId, EditorStyles.miniLabel, GUILayout.Width(60));
                 if (GUILayout.Button("删除", GUILayout.Width(50)))
                 {
                     var list = new System.Collections.Generic.List<ResourceNodeSO>(config.resources);
@@ -343,16 +371,14 @@ namespace GridMap.Module.Editor
                 EditorGUILayout.EndHorizontal();
 
                 r.displayName = EditorGUILayout.TextField("名称", r.displayName);
-                r.resourceType = (ResourceType)EditorGUILayout.EnumPopup("类型", r.resourceType);
+                DrawTypeSelector("资源类型", ref r.typeId, reg);
                 r.prefab = (GameObject)EditorGUILayout.ObjectField("预制体", r.prefab, typeof(GameObject), false);
                 r.density = EditorGUILayout.Slider("密度", r.density, 0, 1);
                 r.primaryColor = EditorGUILayout.ColorField("主色", r.primaryColor);
-                r.secondaryColor = EditorGUILayout.ColorField("副色", r.secondaryColor);
                 r.minHeight = EditorGUILayout.FloatField("最小高度", r.minHeight);
                 r.maxHeight = EditorGUILayout.FloatField("最大高度", r.maxHeight);
 
-                // 地形条件
-                EditorGUILayout.LabelField("可分布地形", EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("可分布地貌", EditorStyles.boldLabel);
                 DrawBiomeSelector(ref r.validBiomes);
 
                 EditorGUILayout.EndVertical();
@@ -366,7 +392,7 @@ namespace GridMap.Module.Editor
                 EnsureDir(BasePath + "/Resources");
                 var so = ScriptableObject.CreateInstance<ResourceNodeSO>();
                 so.displayName = "新资源";
-                so.validBiomes = new[] { 3 }; // 草地
+                so.validBiomes = new[] { 3 };
                 var path = AssetDatabase.GenerateUniqueAssetPath(BasePath + "/Resources/NewResource.asset");
                 AssetDatabase.CreateAsset(so, path);
                 AssetDatabase.SaveAssets();
@@ -378,22 +404,17 @@ namespace GridMap.Module.Editor
             if (GUILayout.Button("+ 拖入已有 SO", GUILayout.Height(28)))
             {
                 var list = new System.Collections.Generic.List<ResourceNodeSO>(config.resources);
-                list.Add(null); // 占位，用户拖入后填充
+                list.Add(null);
                 config.resources = list.ToArray();
                 EditorUtility.SetDirty(config);
             }
             EditorGUILayout.EndHorizontal();
 
-            // 显示拖入槽（对 null 占位项）
             for (int i = 0; i < config.resources.Length; i++)
             {
                 if (config.resources[i] != null) continue;
                 var so = (ResourceNodeSO)EditorGUILayout.ObjectField("拖入资源 SO", null, typeof(ResourceNodeSO), false);
-                if (so != null)
-                {
-                    config.resources[i] = so;
-                    EditorUtility.SetDirty(config);
-                }
+                if (so != null) { config.resources[i] = so; EditorUtility.SetDirty(config); }
             }
         }
 
@@ -403,8 +424,35 @@ namespace GridMap.Module.Editor
         {
             if (config == null) { EditorGUILayout.LabelField("请先初始化"); return; }
             if (config.buildings == null) config.buildings = new BuildingDataSO[0];
+            var reg = config.buildingCategoryRegistry;
 
-            EditorGUILayout.HelpBox("添加建筑 SO 后可在下方配置全部参数，包括建造区域规则。", MessageType.Info);
+            // 建筑分类注册表
+            if (reg != null)
+            {
+                EditorGUILayout.LabelField("建筑分类注册表", EditorStyles.boldLabel);
+                for (int i = 0; i < reg.defs.Count; i++)
+                {
+                    var d = reg.defs[i];
+                    EditorGUILayout.BeginHorizontal("box");
+                    EditorGUILayout.LabelField("ID: " + d.id, EditorStyles.miniLabel, GUILayout.Width(60));
+                    d.displayName = EditorGUILayout.TextField(d.displayName, GUILayout.Width(100));
+                    d.color = EditorGUILayout.ColorField(d.color, GUILayout.Width(80));
+                    if (GUILayout.Button("删除", GUILayout.Width(50)))
+                    {
+                        reg.Remove(d.id);
+                        EditorUtility.SetDirty(reg);
+                    }
+                    EditorGUILayout.EndHorizontal();
+                }
+                if (GUILayout.Button("+ 添加建筑分类", GUILayout.Height(24)))
+                {
+                    reg.Add("新分类");
+                    EditorUtility.SetDirty(reg);
+                }
+                EditorGUILayout.Space();
+            }
+
+            EditorGUILayout.HelpBox("添加建筑 SO 后配置全部参数。分类和地貌都通过 ID 关联。", MessageType.Info);
             EditorGUILayout.Space();
 
             for (int i = 0; i < config.buildings.Length; i++)
@@ -415,6 +463,7 @@ namespace GridMap.Module.Editor
 
                 EditorGUILayout.BeginHorizontal();
                 EditorGUILayout.LabelField(b.buildingName, EditorStyles.boldLabel);
+                EditorGUILayout.LabelField("分类ID: " + b.categoryId, EditorStyles.miniLabel, GUILayout.Width(80));
                 if (GUILayout.Button("删除", GUILayout.Width(50)))
                 {
                     var list = new System.Collections.Generic.List<BuildingDataSO>(config.buildings);
@@ -428,7 +477,7 @@ namespace GridMap.Module.Editor
                 EditorGUILayout.EndHorizontal();
 
                 b.buildingName = EditorGUILayout.TextField("名称", b.buildingName);
-                b.category = (BuildingCategory)EditorGUILayout.EnumPopup("分类", b.category);
+                DrawTypeSelector("分类", ref b.categoryId, reg);
                 b.size = EditorGUILayout.Vector2IntField("尺寸", b.size);
                 b.prefab = (GameObject)EditorGUILayout.ObjectField("预制体", b.prefab, typeof(GameObject), false);
                 b.height = EditorGUILayout.FloatField("高度", b.height);
@@ -446,7 +495,7 @@ namespace GridMap.Module.Editor
                 {
                     case BuildZoneRule.AnyOf:
                     case BuildZoneRule.AllOf:
-                        EditorGUILayout.LabelField("需要地形:", EditorStyles.miniLabel);
+                        EditorGUILayout.LabelField("需要地貌:", EditorStyles.miniLabel);
                         DrawBiomeSelector(ref b.requiredBiomes);
                         break;
                     case BuildZoneRule.NotIn:
@@ -474,7 +523,7 @@ namespace GridMap.Module.Editor
                 EnsureDir(BasePath + "/Buildings");
                 var so = ScriptableObject.CreateInstance<BuildingDataSO>();
                 so.buildingName = "新建筑";
-                so.requiredBiomes = new[] { 3 }; // 草地
+                so.requiredBiomes = new[] { 3 };
                 var path = AssetDatabase.GenerateUniqueAssetPath(BasePath + "/Buildings/NewBuilding.asset");
                 AssetDatabase.CreateAsset(so, path);
                 AssetDatabase.SaveAssets();
@@ -496,12 +545,25 @@ namespace GridMap.Module.Editor
             {
                 if (config.buildings[i] != null) continue;
                 var so = (BuildingDataSO)EditorGUILayout.ObjectField("拖入建筑 SO", null, typeof(BuildingDataSO), false);
-                if (so != null)
-                {
-                    config.buildings[i] = so;
-                    EditorUtility.SetDirty(config);
-                }
+                if (so != null) { config.buildings[i] = so; EditorUtility.SetDirty(config); }
             }
+        }
+
+        // ─── 类型选择器 (从 TypeDefRegistrySO 读取，显示名称，绑定 ID) ───
+
+        private void DrawTypeSelector(string label, ref int current, TypeDefRegistrySO reg)
+        {
+            if (reg == null || reg.defs.Count == 0)
+            {
+                EditorGUILayout.LabelField(label, "无可用类型");
+                return;
+            }
+            var names = reg.GetAllNames();
+            var ids = reg.GetAllIds();
+            int selectedIdx = 0;
+            for (int i = 0; i < ids.Length; i++) if (ids[i] == current) { selectedIdx = i; break; }
+            int newIdx = EditorGUILayout.Popup(label, selectedIdx, names);
+            if (newIdx >= 0 && newIdx < ids.Length) current = ids[newIdx];
         }
 
         // ─── 地貌多选器 (基于 BiomeRegistrySO，用户只看到名称) ───
@@ -673,22 +735,22 @@ namespace GridMap.Module.Editor
         {
             if (config == null) AutoInitConfigs();
             EnsureDir(BasePath + "/Buildings");
-            var defs = new (string name, BuildingCategory cat, int sx, int sy, Color color, float h, float slope)[]
+            var defs = new (string name, int catId, int sx, int sy, Color color, float h, float slope)[]
             {
-                ("House", BuildingCategory.Housing, 1, 1, new Color(0.72f, 0.50f, 0.28f), 1.5f, 1.0f),
-                ("LargeHouse", BuildingCategory.Housing, 1, 2, new Color(0.68f, 0.45f, 0.22f), 2.0f, 1.2f),
-                ("Farm", BuildingCategory.Food, 2, 2, new Color(0.55f, 0.78f, 0.20f), 0.5f, 1.0f),
-                ("Barn", BuildingCategory.Storage, 2, 3, new Color(0.55f, 0.45f, 0.35f), 1.8f, 1.5f),
-                ("Woodcutter", BuildingCategory.Production, 1, 1, new Color(0.38f, 0.25f, 0.12f), 1.2f, 1.0f),
-                ("Sawmill", BuildingCategory.Production, 1, 2, new Color(0.42f, 0.30f, 0.15f), 1.5f, 1.2f),
-                ("Well", BuildingCategory.Decorative, 1, 1, new Color(0.25f, 0.55f, 0.85f), 1.0f, 1.0f),
+                ("House", 1, 1, 1, new Color(0.72f, 0.50f, 0.28f), 1.5f, 1.0f),
+                ("LargeHouse", 1, 1, 2, new Color(0.68f, 0.45f, 0.22f), 2.0f, 1.2f),
+                ("Farm", 2, 2, 2, new Color(0.55f, 0.78f, 0.20f), 0.5f, 1.0f),
+                ("Barn", 4, 2, 3, new Color(0.55f, 0.45f, 0.35f), 1.8f, 1.5f),
+                ("Woodcutter", 3, 1, 1, new Color(0.38f, 0.25f, 0.12f), 1.2f, 1.0f),
+                ("Sawmill", 3, 1, 2, new Color(0.42f, 0.30f, 0.15f), 1.5f, 1.2f),
+                ("Well", 5, 1, 1, new Color(0.25f, 0.55f, 0.85f), 1.0f, 1.0f),
             };
             var list = new System.Collections.Generic.List<BuildingDataSO>();
             foreach (var d in defs)
             {
                 var path = $"{BasePath}/Buildings/{d.name}.asset";
                 var bld = AssetDatabase.LoadAssetAtPath<BuildingDataSO>(path) ?? CreateSO<BuildingDataSO>(path);
-                bld.buildingName = d.name; bld.category = d.cat; bld.size = new Vector2Int(d.sx, d.sy);
+                bld.buildingName = d.name; bld.categoryId = d.catId; bld.size = new Vector2Int(d.sx, d.sy);
                 bld.color = d.color; bld.height = d.h; bld.maxSlopeDiff = d.slope; bld.requiredBiomes = new[] { 3, 2, 4 };
                 EditorUtility.SetDirty(bld); list.Add(bld);
             }
@@ -702,12 +764,12 @@ namespace GridMap.Module.Editor
             if (config == null) AutoInitConfigs();
             EnsureDir(BasePath + "/Resources");
             var tree = AssetDatabase.LoadAssetAtPath<ResourceNodeSO>($"{BasePath}/Resources/Tree.asset") ?? CreateSO<ResourceNodeSO>($"{BasePath}/Resources/Tree.asset");
-            tree.displayName = "树木"; tree.resourceType = ResourceType.Tree; tree.primaryColor = new Color(0.18f, 0.42f, 0.15f);
+            tree.displayName = "树木"; tree.typeId = 1; tree.primaryColor = new Color(0.18f, 0.42f, 0.15f);
             tree.validBiomes = new[] { 4, 5, 3 }; tree.density = 0.25f; tree.minHeight = 1.2f; tree.maxHeight = 2.5f;
             EditorUtility.SetDirty(tree);
 
             var stone = AssetDatabase.LoadAssetAtPath<ResourceNodeSO>($"{BasePath}/Resources/Stone.asset") ?? CreateSO<ResourceNodeSO>($"{BasePath}/Resources/Stone.asset");
-            stone.displayName = "石头"; stone.resourceType = ResourceType.Stone; stone.primaryColor = new Color(0.55f, 0.52f, 0.48f);
+            stone.displayName = "石头"; stone.typeId = 2; stone.primaryColor = new Color(0.55f, 0.52f, 0.48f);
             stone.validBiomes = new[] { 6, 3, 4 }; stone.density = 0.04f; stone.minHeight = 0.3f; stone.maxHeight = 0.6f;
             EditorUtility.SetDirty(stone);
 
@@ -748,8 +810,8 @@ namespace GridMap.Module.Editor
             var rsSO = new SerializedObject(rs);
             rsSO.FindProperty("terrainGenerator").objectReferenceValue = gen;
             rsSO.FindProperty("terrainMesh").objectReferenceValue = terrainMesh;
-            if (config.resources != null) { rsSO.FindProperty("treeResource").objectReferenceValue = System.Array.Find(config.resources, r => r.resourceType == ResourceType.Tree);
-            rsSO.FindProperty("stoneResource").objectReferenceValue = System.Array.Find(config.resources, r => r.resourceType == ResourceType.Stone); }
+            if (config.resources != null) { rsSO.FindProperty("treeResource").objectReferenceValue = System.Array.Find(config.resources, r => r.typeId == 1);
+            rsSO.FindProperty("stoneResource").objectReferenceValue = System.Array.Find(config.resources, r => r.typeId == 2); }
             rsSO.ApplyModifiedProperties();
 
             var bsGO = new GameObject("BuildingSystem");

@@ -137,11 +137,11 @@ namespace GridMap.Terrain
             float effectiveDensity = res.density * globalDensity;
             var recentPositions = new List<Vector2Int>();
 
-            // Determine mesh/material
+            // 使用 typeId 决定 mesh/material (默认: typeId 1=树木, 2=石头)
             Mesh mesh = null;
             Material mat = null;
-            if (res.resourceType == ResourceType.Tree) { mesh = treeMesh; mat = treeMat; }
-            else if (res.resourceType == ResourceType.Stone) { mesh = stoneMesh; mat = stoneMat; }
+            if (res.typeId == 1) { mesh = treeMesh; mat = treeMat; }
+            else if (res.typeId == 2) { mesh = stoneMesh; mat = stoneMat; }
 
             for (int y = 0; y < h; y++)
             {
@@ -175,7 +175,7 @@ namespace GridMap.Terrain
                         go.name = res.displayName;
                         go.transform.localScale = Vector3.one * heightScale;
                         var holder = go.AddComponent<ResourceHolder>();
-                        holder.resourceType = res.resourceType;
+                        holder.typeId = res.typeId;
                         holder.resourceSO = res;
                         prefabInstances.Add(go);
                     }
@@ -310,7 +310,7 @@ namespace GridMap.Terrain
 
     public class ResourceHolder : MonoBehaviour
     {
-        public ResourceType resourceType;
+        public int typeId;
         public ResourceNodeSO resourceSO;
     }
 }

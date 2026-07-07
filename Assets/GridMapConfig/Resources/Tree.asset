@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   resourceType: 0
   displayName: "\u6811\u6728"
-  validTerrain: 040000000500000003000000
+  validBiomes: 040000000500000003000000
   density: 0.25
   minClusterSize: 1
   maxClusterSize: 5

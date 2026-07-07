@@ -41,7 +41,7 @@ namespace GridMap.Module.Data
                     sizeY = holder.placedSize.y,
                     rotated = holder.placedSize != holder.data.size,
                     buildingName = holder.data.buildingName,
-                    category = holder.data.category.ToString()
+                    category = holder.data.categoryId.ToString()
                 });
             }
         }

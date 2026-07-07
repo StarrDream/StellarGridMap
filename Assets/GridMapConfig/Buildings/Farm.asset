@@ -17,8 +17,8 @@ MonoBehaviour:
   description: 
   size: {x: 2, y: 2}
   zoneRule: 0
-  requiredTerrain: 03000000
-  forbiddenTerrain: 00000000
+  requiredBiomes: 030000000200000004000000
+  forbiddenBiomes: 0000000001000000
   maxSlopeDiff: 1
   prefab: {fileID: 0}
   color: {r: 0.55, g: 0.78, b: 0.2, a: 1}
