@@ -24,7 +24,7 @@ namespace GridMap.Core
 
         [Header("Building")]
         [SerializeField] private GridBuildingSystem buildingSystem;
-        [SerializeField] private GameUI gameUI;
+        [SerializeField] private UGUIManager uiManager;
 
         [Header("Camera")]
         [SerializeField] private CameraController.TopDownCameraController cameraController;
@@ -74,9 +74,9 @@ namespace GridMap.Core
 
         private void InitializeSystems()
         {
-            if (gameUI != null)
+            if (uiManager != null)
             {
-                gameUI.Initialize(buildingSystem, terrainEditor, terrainGenerator, terrainMesh, resourceScatterer);
+                uiManager.Initialize(buildingSystem, terrainEditor, terrainGenerator, terrainMesh, resourceScatterer);
             }
         }
 

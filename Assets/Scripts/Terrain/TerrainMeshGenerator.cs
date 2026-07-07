@@ -15,6 +15,8 @@ namespace GridMap.Terrain
 
         [Header("Grid Overlay")]
         public bool showGrid = true;
+        public Color gridLineColor = new Color(0.9f, 0.2f, 0.2f, 0.5f);
+        public float gridLineThickness = 0.03f;
 
         private static readonly Color[] BiomeColors =
         {
@@ -37,6 +39,7 @@ namespace GridMap.Terrain
         private TerrainCell[,] cachedGrid;
         private int cachedWidth;
         private int cachedHeight;
+        private GridLineOverlay gridOverlay;
 
         public const float CellSize = 1f;
 
@@ -61,7 +64,8 @@ namespace GridMap.Terrain
         public void ToggleGrid()
         {
             showGrid = !showGrid;
-            RebuildTexture();
+            if (gridOverlay != null)
+                gridOverlay.SetVisible(showGrid);
         }
 
         public void GenerateMesh(TerrainCell[,] grid, int width, int height, int seed)
@@ -71,14 +75,29 @@ namespace GridMap.Terrain
             cachedWidth = width;
             cachedHeight = height;
 
-            // Generate biome textures once
             if (biomeTextures == null)
                 biomeTextures = TerrainTextureGenerator.GenerateBiomeTextures(seed);
 
             RebuildMeshGeometry();
             RebuildTexture();
             CreateWaterPlane(width, height);
+            BuildGridOverlay();
             Debug.Log($"[TerrainMeshGenerator] 3D mesh: {width}x{height}.");
+        }
+
+        private void BuildGridOverlay()
+        {
+            if (gridOverlay == null)
+                gridOverlay = gameObject.GetComponent<GridLineOverlay>();
+            if (gridOverlay == null)
+                gridOverlay = gameObject.AddComponent<GridLineOverlay>();
+            gridOverlay.lineColor = gridLineColor;
+            gridOverlay.lineThickness = gridLineThickness;
+            int vertCountX = cachedWidth + 1;
+            Vector3[] terrainVerts = meshFilter.sharedMesh?.vertices;
+            if (terrainVerts != null)
+                gridOverlay.Build(cachedWidth, cachedHeight, transform, terrainVerts, vertCountX);
+            gridOverlay.SetVisible(showGrid);
         }
 
         private void RebuildMeshGeometry()
@@ -140,8 +159,9 @@ namespace GridMap.Terrain
         {
             if (cachedGrid == null || biomeTextures == null) return;
             int pixelsPerCell = 8;
+            // No grid lines in texture — grid is now a separate overlay
             terrainTexture = TerrainTextureGenerator.BuildSplatTexture(
-                cachedGrid, cachedWidth, cachedHeight, biomeTextures, pixelsPerCell, showGrid);
+                cachedGrid, cachedWidth, cachedHeight, biomeTextures, pixelsPerCell, false);
 
             if (meshRenderer.sharedMaterial == null || meshRenderer.sharedMaterial.mainTexture == null)
                 meshRenderer.sharedMaterial = CreateTerrainMaterial(terrainTexture);
@@ -149,12 +169,20 @@ namespace GridMap.Terrain
                 meshRenderer.sharedMaterial.mainTexture = terrainTexture;
         }
 
-        /// <summary>Rebuild mesh + texture after terrain edits.</summary>
         public void RebuildMesh()
         {
             if (cachedGrid == null) return;
             RebuildMeshGeometry();
             RebuildTexture();
+            if (gridOverlay != null)
+            {
+                int vertCountX = cachedWidth + 1;
+                Vector3[] terrainVerts = meshFilter.sharedMesh?.vertices;
+                if (terrainVerts != null)
+                    gridOverlay.Build(cachedWidth, cachedHeight, transform, terrainVerts, vertCountX);
+            }
+            else
+                BuildGridOverlay();
         }
 
         public void SetHeightMap(float[,] hm) { }
@@ -254,6 +282,7 @@ namespace GridMap.Terrain
         {
             if (meshFilter != null && meshFilter.sharedMesh != null) { DestroyImmediate(meshFilter.sharedMesh); meshFilter.sharedMesh = null; }
             if (waterPlane != null) DestroyImmediate(waterPlane);
+            if (gridOverlay != null) gridOverlay.Cleanup();
         }
     }
 }
