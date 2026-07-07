@@ -17,6 +17,7 @@ MonoBehaviour:
   biomes:
   - type: 0
     displayName: "\u6DF1\u6C34"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.04, g: 0.1, b: 0.28, a: 1}
     variationColor: {r: 0.08, g: 0.18, b: 0.42, a: 1}
     noiseScale: 0.02
@@ -25,6 +26,7 @@ MonoBehaviour:
     spotColor: {r: 0, g: 0, b: 0, a: 0}
   - type: 1
     displayName: "\u6D45\u6C34"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.12, g: 0.28, b: 0.5, a: 1}
     variationColor: {r: 0.22, g: 0.42, b: 0.68, a: 1}
     noiseScale: 0.02
@@ -33,6 +35,7 @@ MonoBehaviour:
     spotColor: {r: 0, g: 0, b: 0, a: 0}
   - type: 2
     displayName: "\u6C99\u5730"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.68, g: 0.6, b: 0.38, a: 1}
     variationColor: {r: 0.88, g: 0.8, b: 0.55, a: 1}
     noiseScale: 0.06
@@ -41,6 +44,7 @@ MonoBehaviour:
     spotColor: {r: 0, g: 0, b: 0, a: 0}
   - type: 3
     displayName: "\u8349\u5730"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.22, g: 0.42, b: 0.12, a: 1}
     variationColor: {r: 0.42, g: 0.62, b: 0.24, a: 1}
     noiseScale: 0.05
@@ -49,6 +53,7 @@ MonoBehaviour:
     spotColor: {r: 0.38, g: 0.3, b: 0.18, a: 1}
   - type: 4
     displayName: "\u68EE\u6797"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.14, g: 0.32, b: 0.1, a: 1}
     variationColor: {r: 0.22, g: 0.42, b: 0.16, a: 1}
     noiseScale: 0.04
@@ -57,6 +62,7 @@ MonoBehaviour:
     spotColor: {r: 0.15, g: 0.3, b: 0.12, a: 1}
   - type: 5
     displayName: "\u5BC6\u6797"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.08, g: 0.2, b: 0.06, a: 1}
     variationColor: {r: 0.14, g: 0.3, b: 0.1, a: 1}
     noiseScale: 0.03
@@ -65,6 +71,7 @@ MonoBehaviour:
     spotColor: {r: 0.08, g: 0.2, b: 0.08, a: 1}
   - type: 6
     displayName: "\u5CA9\u77F3"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.32, g: 0.28, b: 0.22, a: 1}
     variationColor: {r: 0.58, g: 0.54, b: 0.48, a: 1}
     noiseScale: 0.04
@@ -73,6 +80,7 @@ MonoBehaviour:
     spotColor: {r: 0.28, g: 0.24, b: 0.2, a: 1}
   - type: 7
     displayName: "\u96EA\u5730"
+    customTexture: {fileID: 0}
     baseColor: {r: 0.86, g: 0.88, b: 0.92, a: 1}
     variationColor: {r: 0.98, g: 0.99, b: 1, a: 1}
     noiseScale: 0.03

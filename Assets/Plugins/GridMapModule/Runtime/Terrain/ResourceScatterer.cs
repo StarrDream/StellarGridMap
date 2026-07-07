@@ -147,7 +147,7 @@ namespace GridMap.Terrain
                     var trunkMat = new Material(shader);
                     trunkMat.color = new Color(0.35f, 0.22f, 0.10f);
                     trunk.GetComponent<MeshRenderer>().material = trunkMat;
-                    Destroy(trunk.GetComponent<Collider>());
+                    if (Application.isPlaying) Destroy(trunk.GetComponent<Collider>()); else DestroyImmediate(trunk.GetComponent<Collider>());
 
                     // Foliage (cone)
                     var foliage = GameObject.CreatePrimitive(PrimitiveType.Capsule);
@@ -158,7 +158,7 @@ namespace GridMap.Terrain
                     var leafMat = new Material(shader);
                     leafMat.color = res.primaryColor;
                     foliage.GetComponent<MeshRenderer>().material = leafMat;
-                    Destroy(foliage.GetComponent<Collider>());
+                    if (Application.isPlaying) Destroy(foliage.GetComponent<Collider>()); else DestroyImmediate(foliage.GetComponent<Collider>());
                     break;
 
                 case ResourceType.Stone:
@@ -178,7 +178,7 @@ namespace GridMap.Terrain
                         var rockMat = new Material(shader);
                         rockMat.color = res.primaryColor;
                         rock.GetComponent<MeshRenderer>().material = rockMat;
-                        Destroy(rock.GetComponent<Collider>());
+                        if (Application.isPlaying) Destroy(rock.GetComponent<Collider>()); else DestroyImmediate(rock.GetComponent<Collider>());
                     }
                     break;
 
@@ -194,7 +194,7 @@ namespace GridMap.Terrain
                     ironMat.color = res.primaryColor;
                     ironMat.SetFloat("_Smoothness", 0.6f);
                     iron.GetComponent<MeshRenderer>().material = ironMat;
-                    Destroy(iron.GetComponent<Collider>());
+                    if (Application.isPlaying) Destroy(iron.GetComponent<Collider>()); else DestroyImmediate(iron.GetComponent<Collider>());
 
                     // Add a couple smaller bits
                     for (int i = 0; i < 2; i++)
@@ -208,7 +208,7 @@ namespace GridMap.Terrain
                         bit.transform.localPosition = new Vector3(ox, 0.08f, oz);
                         bit.transform.rotation = Random.rotation;
                         bit.GetComponent<MeshRenderer>().material = new Material(ironMat);
-                        Destroy(bit.GetComponent<Collider>());
+                        if (Application.isPlaying) Destroy(bit.GetComponent<Collider>()); else DestroyImmediate(bit.GetComponent<Collider>());
                     }
                     break;
             }
@@ -220,7 +220,7 @@ namespace GridMap.Terrain
         {
             foreach (var go in allResources)
             {
-                if (go != null) Destroy(go);
+                if (go != null) { if (Application.isPlaying) Destroy(go); else DestroyImmediate(go); }
             }
             allResources.Clear();
         }

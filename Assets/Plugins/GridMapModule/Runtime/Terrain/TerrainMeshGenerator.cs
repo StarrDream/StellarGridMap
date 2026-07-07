@@ -45,9 +45,14 @@ namespace GridMap.Terrain
 
         void Awake()
         {
-            meshFilter = GetComponent<MeshFilter>();
-            meshRenderer = GetComponent<MeshRenderer>();
-            meshCollider = GetComponent<MeshCollider>();
+            EnsureComponents();
+        }
+
+        private void EnsureComponents()
+        {
+            if (meshFilter == null) meshFilter = GetComponent<MeshFilter>();
+            if (meshRenderer == null) meshRenderer = GetComponent<MeshRenderer>();
+            if (meshCollider == null) meshCollider = GetComponent<MeshCollider>();
         }
 
         void Update()
@@ -71,6 +76,7 @@ namespace GridMap.Terrain
         public void GenerateMesh(TerrainCell[,] grid, int width, int height, int seed)
         {
             if (grid == null) return;
+            EnsureComponents();
             cachedGrid = grid;
             cachedWidth = width;
             cachedHeight = height;
