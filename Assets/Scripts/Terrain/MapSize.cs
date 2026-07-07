@@ -2,9 +2,14 @@ namespace GridMap.Terrain
 {
     public enum MapSize
     {
-        Small,    // 60×60
-        Medium,   // 100×100
-        Large,    // 140×140
-        Huge      // 180×180
+        Tiny,      // 64
+        Small,     // 128
+        Medium,    // 256
+        Large,     // 512
+        Huge,      // 1024
+        Giant,     // 2048
+        Colossal,  // 4096
+        Mega,      // 8192
+        Custom
     }
 }

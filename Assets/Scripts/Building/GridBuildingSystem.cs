@@ -59,6 +59,7 @@ namespace GridMap.Building
                     ? new Vector2Int(currentBuilding.size.y, currentBuilding.size.x)
                     : new Vector2Int(currentBuilding.size.x, currentBuilding.size.y);
                 RebuildGhost();
+                Debug.Log($"[GridBuildingSystem] 旋转: isRotated={isRotated}, currentSize={currentSize}");
             }
         }
 
@@ -133,7 +134,6 @@ namespace GridMap.Building
             if (ghostParent == null) return;
 
             Vector3 center = terrainMesh.GridToWorldCenter(gridPos.x, gridPos.y);
-            // Offset for multi-cell buildings
             float offsetX = (currentSize.x - 1) * 0.5f;
             float offsetZ = (currentSize.y - 1) * 0.5f;
             center.x += offsetX;
@@ -144,7 +144,6 @@ namespace GridMap.Building
 
         private bool CanPlace(Vector2Int origin)
         {
-            // Collect heights of all cells in footprint
             float minHeight = float.MaxValue;
             float maxHeight = float.MinValue;
 
@@ -163,14 +162,12 @@ namespace GridMap.Building
                         if (!ok) return false;
                     }
 
-                    // Check slope
                     float h = terrainMesh.GetCellWorldHeight(cell.x, cell.y);
                     if (h < minHeight) minHeight = h;
                     if (h > maxHeight) maxHeight = h;
                 }
             }
 
-            // Height difference check
             float diff = maxHeight - minHeight;
             if (diff > currentBuilding.maxSlopeDiff)
                 return false;
@@ -183,7 +180,7 @@ namespace GridMap.Building
             if (CanPlace(currentGridPos))
                 PlaceBuilding(currentGridPos);
             else
-                Debug.Log("[GridBuildingSystem] Cannot place building — invalid terrain or occupied.");
+                Debug.Log("[GridBuildingSystem] 无法建造 — 地形不可用或落差过大。");
         }
 
         private void PlaceBuilding(Vector2Int origin)
@@ -195,7 +192,17 @@ namespace GridMap.Building
             center.z += offsetZ;
 
             GameObject buildingGO = CreateBuildingGameObject(currentBuilding, center);
+            if (buildingParent == null)
+            {
+                buildingParent = new GameObject("Buildings").transform;
+                buildingParent.SetParent(transform, false);
+            }
             buildingGO.transform.SetParent(buildingParent, false);
+
+            // Record the actual placed size (including rotation) for removal
+            var holder = buildingGO.AddComponent<BuildingDataHolder>();
+            holder.data = currentBuilding;
+            holder.placedSize = currentSize;
 
             for (int dx = 0; dx < currentSize.x; dx++)
             {
@@ -207,7 +214,7 @@ namespace GridMap.Building
 
             placedBuildings[origin] = buildingGO;
             OnBuildingPlaced?.Invoke(currentBuilding, origin);
-            Debug.Log($"[GridBuildingSystem] Placed '{currentBuilding.buildingName}' at grid {origin}, world {center}.");
+            Debug.Log($"[GridBuildingSystem] 放置 '{currentBuilding.buildingName}' 于 {origin}, 旋转={isRotated}, 尺寸={currentSize}。");
         }
 
         private GameObject CreateBuildingGameObject(BuildingDataSO data, Vector3 worldPos)
@@ -382,19 +389,13 @@ namespace GridMap.Building
         {
             if (placedBuildings.TryGetValue(origin, out var go))
             {
+                var holder = go.GetComponent<BuildingDataHolder>();
+                Vector2Int size = holder != null ? holder.placedSize : go.GetComponent<BuildingDataHolder>()?.data.size ?? new Vector2Int(1, 1);
+                for (int dx = 0; dx < size.x; dx++)
+                    for (int dy = 0; dy < size.y; dy++)
+                        occupiedCells.Remove(new Vector2Int(origin.x + dx, origin.y + dy));
                 Destroy(go);
                 placedBuildings.Remove(origin);
-                // Free cells
-                var holder = go.GetComponent<BuildingDataHolder>();
-                if (holder != null)
-                {
-                    var size = isRotated
-                        ? new Vector2Int(holder.data.size.y, holder.data.size.x)
-                        : holder.data.size;
-                    for (int dx = 0; dx < size.x; dx++)
-                        for (int dy = 0; dy < size.y; dy++)
-                            occupiedCells.Remove(new Vector2Int(origin.x + dx, origin.y + dy));
-                }
             }
         }
 
@@ -408,5 +409,6 @@ namespace GridMap.Building
     public class BuildingDataHolder : MonoBehaviour
     {
         public BuildingDataSO data;
+        public Vector2Int placedSize;
     }
 }

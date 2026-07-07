@@ -2,9 +2,6 @@ using UnityEngine;
 
 namespace GridMap.Terrain
 {
-    /// <summary>
-    /// Multi-octave Perlin noise generator for terrain heightmaps and moisture maps.
-    /// </summary>
     public static class NoiseGenerator
     {
         public static float[,] GenerateNoiseMap(
@@ -72,6 +69,77 @@ namespace GridMap.Terrain
             }
 
             return noiseMap;
+        }
+
+        /// <summary>
+        /// Apply a smoothing pass: blend original noise with a box-blurred version
+        /// based on smoothness (0 = original, 1 = fully blurred).
+        /// </summary>
+        public static float[,] ApplySmoothing(float[,] noiseMap, int width, int height, float smoothness)
+        {
+            if (smoothness <= 0f) return noiseMap;
+
+            float[,] smoothed = new float[width, height];
+            int radius = Mathf.Max(1, Mathf.RoundToInt(smoothness * 3f));
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float sum = 0f;
+                    int count = 0;
+                    for (int dy = -radius; dy <= radius; dy++)
+                    {
+                        for (int dx = -radius; dx <= radius; dx++)
+                        {
+                            int nx = x + dx;
+                            int ny = y + dy;
+                            if (nx >= 0 && nx < width && ny >= 0 && ny < height)
+                            {
+                                sum += noiseMap[nx, ny];
+                                count++;
+                            }
+                        }
+                    }
+                    float avg = sum / count;
+                    smoothed[x, y] = Mathf.Lerp(noiseMap[x, y], avg, smoothness);
+                }
+            }
+
+            return smoothed;
+        }
+
+        /// <summary>
+        /// Apply distribution biases: shift water level, mountain level, and flatten terrain.
+        /// </summary>
+        public static float[,] ApplyBiases(float[,] noiseMap, int width, int height,
+            float waterBias, float mountainBias, float flatnessBias)
+        {
+            float[,] result = new float[width, height];
+
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    float h = noiseMap[x, y];
+
+                    // Water bias: lower the terrain globally (more water)
+                    h -= waterBias;
+
+                    // Mountain bias: push high terrain higher, low terrain lower
+                    if (h > 0.5f)
+                        h += mountainBias * (h - 0.5f) * 2f;
+                    else
+                        h -= mountainBias * (0.5f - h) * 0.5f;
+
+                    // Flatness bias: pull terrain toward 0.5 (flat)
+                    h = Mathf.Lerp(h, 0.5f, flatnessBias * 0.3f);
+
+                    result[x, y] = Mathf.Clamp01(h);
+                }
+            }
+
+            return result;
         }
     }
 }

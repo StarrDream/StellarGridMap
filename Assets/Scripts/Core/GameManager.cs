@@ -5,28 +5,24 @@ using GridMap.UI;
 
 namespace GridMap.Core
 {
-    /// <summary>
-    /// Orchestrates terrain generation, 3D mesh, terrain editing, resource scatter,
-    /// building system, and UI.
-    /// </summary>
     public class GameManager : MonoBehaviour
     {
-        [Header("Terrain")]
+        [Header("地形")]
         [SerializeField] private TerrainDataSO terrainData;
         [SerializeField] private TerrainGenerator terrainGenerator;
         [SerializeField] private TerrainMeshGenerator terrainMesh;
 
-        [Header("Terrain Editor")]
+        [Header("地形编辑")]
         [SerializeField] private TerrainEditor terrainEditor;
 
-        [Header("Resources")]
+        [Header("资源")]
         [SerializeField] private ResourceScatterer resourceScatterer;
 
-        [Header("Building")]
+        [Header("建筑")]
         [SerializeField] private GridBuildingSystem buildingSystem;
         [SerializeField] private GameUI gameUI;
 
-        [Header("Camera")]
+        [Header("相机")]
         [SerializeField] private CameraController.TopDownCameraController cameraController;
 
         private void Start()
@@ -41,31 +37,20 @@ namespace GridMap.Core
         {
             if (terrainGenerator == null || terrainData == null)
             {
-                Debug.LogError("[GameManager] TerrainGenerator or TerrainData not assigned!");
+                Debug.LogError("[GameManager] TerrainGenerator 或 TerrainData 未配置！");
                 return;
             }
-
-            var dataField = terrainGenerator.GetType().GetField("terrainData",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            if (dataField != null && dataField.GetValue(terrainGenerator) == null)
-                dataField.SetValue(terrainGenerator, terrainData);
 
             terrainGenerator.Generate();
 
             if (terrainMesh != null)
-            {
-                terrainMesh.SetHeightMap(terrainGenerator.HeightMap);
                 terrainMesh.GenerateMesh(terrainGenerator.Grid, terrainGenerator.Width, terrainGenerator.Height, terrainData.seed);
-            }
         }
 
         private void ScatterResources()
         {
             if (resourceScatterer == null) return;
-
-            // Set starting area center and radius from terrain data
-            resourceScatterer.startingAreaCenter = new Vector2Int(
-                terrainGenerator.Width / 2, terrainGenerator.Height / 2);
+            resourceScatterer.startingAreaCenter = new Vector2Int(terrainGenerator.Width / 2, terrainGenerator.Height / 2);
             resourceScatterer.startingAreaRadius = terrainData.startingAreaRadius;
             resourceScatterer.SetSeed(terrainData.seed);
             resourceScatterer.globalDensity = terrainData.resourceDensity;
@@ -75,9 +60,7 @@ namespace GridMap.Core
         private void InitializeSystems()
         {
             if (gameUI != null)
-            {
                 gameUI.Initialize(buildingSystem, terrainEditor, terrainGenerator, terrainMesh, resourceScatterer);
-            }
         }
 
         private void CenterCamera()

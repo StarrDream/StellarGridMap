@@ -4,8 +4,8 @@ using UnityEngine;
 namespace GridMap.Terrain
 {
     /// <summary>
-    /// Generates and stores terrain grid data using multi-octave Perlin noise.
-    /// Supports rivers, starting area flattening, and runtime terrain editing.
+    /// Generates terrain grid from multi-octave Perlin noise with smoothing,
+    /// distribution biases, rivers, and starting area flattening.
     /// </summary>
     public class TerrainGenerator : MonoBehaviour
     {
@@ -47,6 +47,14 @@ namespace GridMap.Terrain
                 terrainData.elevationPersistence, terrainData.elevationLacunarity,
                 terrainData.seed, Vector2.zero);
 
+            // Apply smoothing
+            if (terrainData.terrainSmoothness > 0f)
+                rawElev = NoiseGenerator.ApplySmoothing(rawElev, cachedWidth, cachedHeight, terrainData.terrainSmoothness);
+
+            // Apply distribution biases
+            rawElev = NoiseGenerator.ApplyBiases(rawElev, cachedWidth, cachedHeight,
+                terrainData.waterBias, terrainData.mountainBias, terrainData.flatnessBias);
+
             float[,] rawMoist = NoiseGenerator.GenerateNoiseMap(
                 cachedWidth, cachedHeight,
                 terrainData.moistureScale, terrainData.moistureOctaves,
@@ -68,24 +76,20 @@ namespace GridMap.Terrain
                 }
             }
 
-            // Generate rivers
+            // Rivers
             if (terrainData.riverCount > 0)
             {
                 rivers = RiverGenerator.GenerateRivers(
                     heightMap, cachedWidth, cachedHeight,
                     terrainData.riverCount, terrainData.riverWidth,
                     terrainData.seaLevel, terrainData.seed);
-                Debug.Log($"[TerrainGenerator] Generated {rivers.Count} rivers.");
             }
             else
-            {
                 rivers = new List<List<Vector2Int>>();
-            }
 
-            // Flatten starting area
             FlattenStartingArea();
 
-            // Build grid cells from heightmap
+            // Build grid
             for (int y = 0; y < cachedHeight; y++)
             {
                 for (int x = 0; x < cachedWidth; x++)
@@ -93,44 +97,11 @@ namespace GridMap.Terrain
                     float elevation = heightMap[x, y];
                     float moisture = moistureMap[x, y];
                     TerrainType type = DetermineTerrainType(elevation, moisture);
-                    grid[x, y] = new TerrainCell(x, y, elevation, moisture, elevation)
-                    {
-                        terrainType = type
-                    };
+                    grid[x, y] = new TerrainCell { x = x, y = y, height = elevation, moisture = moisture, terrainType = type };
                 }
             }
 
             Debug.Log($"[TerrainGenerator] Generated {cachedWidth}x{cachedHeight} terrain grid.");
-        }
-
-        private void FlattenStartingArea()
-        {
-            int cx = cachedWidth / 2;
-            int cy = cachedHeight / 2;
-            float r = terrainData.startingAreaRadius;
-            float targetElev = terrainData.startingAreaElevation;
-
-            for (int y = 0; y < cachedHeight; y++)
-            {
-                for (int x = 0; x < cachedWidth; x++)
-                {
-                    float dx = x - cx;
-                    float dy = y - cy;
-                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
-
-                    if (dist < r)
-                    {
-                        // Smooth lerp towards target elevation
-                        float t = 1f - (dist / r);
-                        t = t * t * (3f - 2f * t); // Smoothstep
-                        heightMap[x, y] = Mathf.Lerp(heightMap[x, y], targetElev, t);
-                        // Also reduce moisture so the area becomes Grass, not Forest
-                        moistureMap[x, y] = Mathf.Lerp(moistureMap[x, y], 0.3f, t);
-                    }
-                }
-            }
-
-            Debug.Log($"[TerrainGenerator] Flattened starting area at ({cx},{cy}), radius={r}, target={targetElev}");
         }
 
         public void Regenerate(TerrainPreset preset, MapSize mapSize, int newSeed)
@@ -142,7 +113,6 @@ namespace GridMap.Terrain
             Generate();
         }
 
-        // Keep old signature for compatibility
         public void Regenerate(TerrainPreset preset, int newSeed)
         {
             if (terrainData == null) return;
@@ -151,7 +121,7 @@ namespace GridMap.Terrain
             Generate();
         }
 
-        // ─── Terrain Editing API ───
+        // ─── Editing API ───
 
         public void ModifyHeight(int x, int y, float delta)
         {
@@ -167,11 +137,7 @@ namespace GridMap.Terrain
             UpdateCell(x, y);
         }
 
-        public float GetHeight(int x, int y)
-        {
-            if (!InBounds(x, y)) return 0f;
-            return heightMap[x, y];
-        }
+        public float GetHeight(int x, int y) => InBounds(x, y) ? heightMap[x, y] : 0f;
 
         public void FlattenTowards(int x, int y, float targetHeight, float lerp)
         {
@@ -183,26 +149,14 @@ namespace GridMap.Terrain
         public void SmoothCell(int x, int y, float lerp)
         {
             if (!InBounds(x, y)) return;
-            float avg = 0f;
-            int count = 0;
+            float avg = 0f; int count = 0;
             for (int dy = -1; dy <= 1; dy++)
-            {
                 for (int dx = -1; dx <= 1; dx++)
                 {
                     if (dx == 0 && dy == 0) continue;
-                    if (InBounds(x + dx, y + dy))
-                    {
-                        avg += heightMap[x + dx, y + dy];
-                        count++;
-                    }
+                    if (InBounds(x + dx, y + dy)) { avg += heightMap[x + dx, y + dy]; count++; }
                 }
-            }
-            if (count > 0)
-            {
-                avg /= count;
-                heightMap[x, y] = Mathf.Lerp(heightMap[x, y], avg, lerp);
-                UpdateCell(x, y);
-            }
+            if (count > 0) { avg /= count; heightMap[x, y] = Mathf.Lerp(heightMap[x, y], avg, lerp); UpdateCell(x, y); }
         }
 
         public void FloodCell(int x, int y)
@@ -212,29 +166,36 @@ namespace GridMap.Terrain
             UpdateCell(x, y);
         }
 
-        public void RecalculateAllTerrainTypes()
-        {
-            if (grid == null) return;
-            for (int y = 0; y < cachedHeight; y++)
-                for (int x = 0; x < cachedWidth; x++)
-                    UpdateCell(x, y);
-        }
-
         private void UpdateCell(int x, int y)
         {
             float elevation = heightMap[x, y];
             float moisture = moistureMap[x, y];
             TerrainType type = DetermineTerrainType(elevation, moisture);
-            grid[x, y] = new TerrainCell(x, y, elevation, moisture, elevation)
-            {
-                terrainType = type
-            };
+            grid[x, y] = new TerrainCell { x = x, y = y, height = elevation, moisture = moisture, terrainType = type };
         }
 
-        // ─── Query API ───
+        private bool InBounds(int x, int y) => grid != null && x >= 0 && x < cachedWidth && y >= 0 && y < cachedHeight;
 
-        private bool InBounds(int x, int y) =>
-            grid != null && x >= 0 && x < cachedWidth && y >= 0 && y < cachedHeight;
+        private void FlattenStartingArea()
+        {
+            int cx = cachedWidth / 2, cy = cachedHeight / 2;
+            float r = terrainData.startingAreaRadius, targetElev = terrainData.startingAreaElevation;
+            for (int y = 0; y < cachedHeight; y++)
+            {
+                for (int x = 0; x < cachedWidth; x++)
+                {
+                    float dx = x - cx, dy = y - cy;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (dist < r)
+                    {
+                        float t = 1f - (dist / r);
+                        t = t * t * (3f - 2f * t);
+                        heightMap[x, y] = Mathf.Lerp(heightMap[x, y], targetElev, t);
+                        moistureMap[x, y] = Mathf.Lerp(moistureMap[x, y], 0.3f, t);
+                    }
+                }
+            }
+        }
 
         private float ApplyFalloff(int x, int y, float elevation)
         {
@@ -247,43 +208,24 @@ namespace GridMap.Terrain
 
         private TerrainType DetermineTerrainType(float elevation, float moisture)
         {
-            if (elevation < terrainData.seaLevel)
-                return TerrainType.DeepWater;
-            if (elevation < terrainData.beachLevel)
-                return TerrainType.ShallowWater;
-            if (elevation < terrainData.beachLevel + 0.04f)
-                return TerrainType.Sand;
-            if (elevation > terrainData.snowLevel)
-                return TerrainType.Snow;
-            if (elevation > terrainData.mountainLevel)
-                return TerrainType.Rock;
-
-            if (moisture > terrainData.denseForestMoistureThreshold)
-                return TerrainType.DenseForest;
-            if (moisture > terrainData.forestMoistureThreshold)
-                return TerrainType.Forest;
-
+            if (elevation < terrainData.seaLevel) return TerrainType.DeepWater;
+            if (elevation < terrainData.beachLevel) return TerrainType.ShallowWater;
+            if (elevation < terrainData.beachLevel + 0.04f) return TerrainType.Sand;
+            if (elevation > terrainData.snowLevel) return TerrainType.Snow;
+            if (elevation > terrainData.mountainLevel) return TerrainType.Rock;
+            if (moisture > terrainData.denseForestMoistureThreshold) return TerrainType.DenseForest;
+            if (moisture > terrainData.forestMoistureThreshold) return TerrainType.Forest;
             return TerrainType.Grass;
         }
 
-        public TerrainType GetTerrainType(int x, int y)
-        {
-            if (!InBounds(x, y)) return TerrainType.DeepWater;
-            return grid[x, y].terrainType;
-        }
-
-        public TerrainCell GetCell(int x, int y)
-        {
-            if (!InBounds(x, y)) return default;
-            return grid[x, y];
-        }
+        public TerrainType GetTerrainType(int x, int y) => InBounds(x, y) ? grid[x, y].terrainType : TerrainType.DeepWater;
+        public TerrainCell GetCell(int x, int y) => InBounds(x, y) ? grid[x, y] : default;
 
         public bool IsBuildable(int x, int y, TerrainType[] allowedTypes)
         {
             TerrainType t = GetTerrainType(x, y);
             if (allowedTypes == null || allowedTypes.Length == 0) return true;
-            foreach (var allowed in allowedTypes)
-                if (t == allowed) return true;
+            foreach (var allowed in allowedTypes) if (t == allowed) return true;
             return false;
         }
 

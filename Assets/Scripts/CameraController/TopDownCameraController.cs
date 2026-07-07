@@ -174,8 +174,22 @@ namespace GridMap.CameraController
         private void ClampFocusPoint()
         {
             if (!clampPosition) return;
-            focusPoint.x = Mathf.Clamp(focusPoint.x, minBounds.x, maxBounds.x);
-            focusPoint.z = Mathf.Clamp(focusPoint.z, minBounds.y, maxBounds.y);
+
+            // Calculate how much the camera can see at the current distance/pitch
+            // This prevents the camera from looking outside the terrain edges
+            float pitchRad = pitch * Mathf.Deg2Rad;
+            float vertDist = currentDistance * Mathf.Cos(pitchRad);
+            float horizDist = currentDistance * Mathf.Sin(pitchRad);
+            float fovRad = cam.fieldOfView * Mathf.Deg2Rad;
+            float halfViewV = vertDist * Mathf.Tan(fovRad * 0.5f);
+            float aspect = (float)Screen.width / Screen.height;
+            float halfViewH = halfViewV * aspect;
+
+            // Clamp so camera never sees beyond terrain
+            float margin = halfViewH * 0.5f;
+            focusPoint.x = Mathf.Clamp(focusPoint.x, minBounds.x + margin, maxBounds.x - margin);
+            float marginZ = halfViewV * 0.5f;
+            focusPoint.z = Mathf.Clamp(focusPoint.z, minBounds.y + marginZ, maxBounds.y - marginZ);
             focusPoint.y = 0f;
         }
 
