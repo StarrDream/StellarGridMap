@@ -92,7 +92,6 @@ namespace GridMap.Terrain
             if (gridOverlay == null)
                 gridOverlay = gameObject.AddComponent<GridLineOverlay>();
             gridOverlay.lineColor = gridLineColor;
-            gridOverlay.lineThickness = gridLineThickness;
             int vertCountX = cachedWidth + 1;
             Vector3[] terrainVerts = meshFilter.sharedMesh?.vertices;
             if (terrainVerts != null)
