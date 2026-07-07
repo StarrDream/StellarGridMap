@@ -163,6 +163,13 @@ namespace GridMap.Module.Editor
             if (GUILayout.Button("仅创建场景对象", GUILayout.Height(28))) AutoInitScene();
             if (GUILayout.Button("仅创建默认建筑", GUILayout.Height(28))) AutoInitBuildings();
             if (GUILayout.Button("仅创建默认资源", GUILayout.Height(28))) AutoInitResources();
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("预览操作", EditorStyles.boldLabel);
+            if (GUILayout.Button("🌱 生成地形预览", GUILayout.Height(28)))
+                GenerateTerrainPreview();
+            if (GUILayout.Button("🧹 清理地形预览", GUILayout.Height(28)))
+                ClearTerrainPreview();
         }
 
         // ════════ Tab 1: 地形 ════════
@@ -464,7 +471,7 @@ namespace GridMap.Module.Editor
                 var path = $"{BasePath}/Buildings/{d.name}.asset";
                 var bld = AssetDatabase.LoadAssetAtPath<BuildingDataSO>(path) ?? CreateSO<BuildingDataSO>(path);
                 bld.buildingName = d.name; bld.category = d.cat; bld.size = new Vector2Int(d.sx, d.sy);
-                bld.color = d.color; bld.height = d.h; bld.maxSlopeDiff = d.slope; bld.buildableTerrain = d.terrain;
+                bld.color = d.color; bld.height = d.h; bld.maxSlopeDiff = d.slope; bld.requiredTerrain = d.terrain;
                 EditorUtility.SetDirty(bld); list.Add(bld);
             }
             config.buildings = list.ToArray();
@@ -581,6 +588,45 @@ namespace GridMap.Module.Editor
             var rs = FindObjectOfType<ResourceScatterer>();
             if (rs != null) { rs.startingAreaCenter = new Vector2Int(gen.Width / 2, gen.Height / 2); rs.startingAreaRadius = config.terrainConfig.startingAreaRadius; rs.SetSeed(config.terrainConfig.seed); rs.globalDensity = config.terrainConfig.resourceDensity; rs.Scatter(); }
             statusMsg = $"✅ 地形已生成: {gen.Width}×{gen.Height}, 河流 {gen.Rivers?.Count ?? 0}, 资源 {rs?.ResourceCount ?? 0}";
+        }
+
+        private void ClearTerrainPreview()
+        {
+            var mesh = FindObjectOfType<TerrainMeshGenerator>();
+            var rs = FindObjectOfType<ResourceScatterer>();
+            var bs = FindObjectOfType<GridBuildingSystem>();
+
+            if (mesh != null) mesh.Clear();
+            if (rs != null) rs.Clear();
+
+            // Clear buildings
+            if (bs != null)
+            {
+                var field = typeof(GridBuildingSystem).GetField("placedBuildings",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var dict = field?.GetValue(bs) as System.Collections.Generic.Dictionary<Vector2Int, GameObject>;
+                if (dict != null)
+                {
+                    foreach (var kvp in dict)
+                        if (kvp.Value != null) Object.DestroyImmediate(kvp.Value);
+                    dict.Clear();
+                }
+                var occField = typeof(GridBuildingSystem).GetField("occupiedCells",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                var occSet = occField?.GetValue(bs) as System.Collections.Generic.HashSet<Vector2Int>;
+                occSet?.Clear();
+            }
+
+            // Clear water plane
+            var waterGO = GameObject.Find("WaterPlane");
+            if (waterGO != null) Object.DestroyImmediate(waterGO);
+
+            // Clear grid lines
+            var gridGO = GameObject.Find("GridLines");
+            if (gridGO != null) Object.DestroyImmediate(gridGO);
+
+            statusMsg = "🧹 地形预览已清理";
+            Debug.Log("[GridMap] 地形预览已清理");
         }
     }
 }

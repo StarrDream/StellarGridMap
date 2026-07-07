@@ -4,8 +4,9 @@ using UnityEngine;
 namespace GridMap.Terrain
 {
     /// <summary>
-    /// Scatters resource nodes (trees, stones, iron) across the terrain based on biome type.
-    /// Excludes the starting area. Generates simple 3D GameObjects for each resource.
+    /// Scatters resource nodes across terrain using GPU instancing (DrawMeshInstanced).
+    /// No per-resource GameObject — all rendering is done via batched mesh draw calls.
+    /// Supports custom prefabs (delegates to GameObject instantiation) and procedural meshes.
     /// </summary>
     public class ResourceScatterer : MonoBehaviour
     {
@@ -19,25 +20,97 @@ namespace GridMap.Terrain
         [SerializeField] private ResourceNodeSO ironResource;
 
         [Header("Settings")]
-        [Range(0f, 1f)]
-        public float globalDensity = 1f;
+        [Range(0f, 1f)] public float globalDensity = 1f;
         public Vector2Int startingAreaCenter = new Vector2Int(-1, -1);
         public float startingAreaRadius = 8f;
         public int seed = 1337;
 
+        // Instanced rendering data
+        private struct ResourceInstance
+        {
+            public Matrix4x4 matrix;
+            public Vector4 color;
+            public Mesh mesh;
+            public Material material;
+        }
+
+        private List<ResourceInstance> instances = new List<ResourceInstance>();
+        private List<GameObject> prefabInstances = new List<GameObject>();
         private Transform resourceParent;
-        private List<GameObject> allResources = new List<GameObject>();
         private System.Random rng;
 
-        public int ResourceCount => allResources.Count;
+        // Cached procedural meshes/materials
+        private Mesh treeMesh, stoneMesh;
+        private Material treeMat, stoneMat;
 
-        /// <summary>Clear all existing resources and scatter new ones.</summary>
+        public int ResourceCount => instances.Count + prefabInstances.Count;
+
+        void Update()
+        {
+            // Draw all instanced resources each frame
+            if (instances.Count == 0) return;
+
+            // Group by mesh+material for batching
+            var groups = new Dictionary<int, List<Matrix4x4>>();
+            var colors = new Dictionary<int, List<Vector4>>();
+
+            foreach (var inst in instances)
+            {
+                int key = inst.mesh.GetInstanceID();
+                if (!groups.ContainsKey(key))
+                {
+                    groups[key] = new List<Matrix4x4>(1000);
+                    colors[key] = new List<Vector4>(1000);
+                }
+                groups[key].Add(inst.matrix);
+                colors[key].Add(inst.color);
+            }
+
+            foreach (var kvp in groups)
+            {
+                var mats = kvp.Value;
+                var cols = colors[kvp.Key];
+                // Find the mesh and material from first instance with this mesh
+                Mesh mesh = null;
+                Material mat = null;
+                foreach (var inst in instances)
+                {
+                    if (inst.mesh.GetInstanceID() == kvp.Key)
+                    {
+                        mesh = inst.mesh;
+                        mat = inst.material;
+                        break;
+                    }
+                }
+                if (mesh == null || mat == null) continue;
+
+                // Use MaterialPropertyBlock for per-instance color
+                var block = new MaterialPropertyBlock();
+                for (int i = 0; i < mats.Count; i += 1023)
+                {
+                    int count = Mathf.Min(1023, mats.Count - i);
+                    var batch = new Matrix4x4[count];
+                    var colorBatch = new Vector4[count];
+                    for (int j = 0; j < count; j++)
+                    {
+                        batch[j] = mats[i + j];
+                        colorBatch[j] = cols[i + j];
+                    }
+                    block.SetVectorArray("_BaseColor", colorBatch);
+                    Graphics.DrawMeshInstanced(mesh, 0, mat, batch, count, block,
+                        UnityEngine.Rendering.ShadowCastingMode.On, true, 0);
+                }
+            }
+        }
+
+        /// <summary>Clear all resources and scatter new ones.</summary>
         public void Scatter()
         {
             Clear();
             if (terrainGenerator == null || !terrainGenerator.IsGenerated) return;
 
             rng = new System.Random(seed + 42);
+            EnsureProceduralMeshes();
 
             if (resourceParent == null)
             {
@@ -47,189 +120,194 @@ namespace GridMap.Terrain
 
             int w = terrainGenerator.Width;
             int h = terrainGenerator.Height;
-
-            // Default starting area center to map center
             Vector2Int saCenter = startingAreaCenter;
-            if (saCenter.x < 0 || saCenter.y < 0)
-                saCenter = new Vector2Int(w / 2, h / 2);
+            if (saCenter.x < 0 || saCenter.y < 0) saCenter = new Vector2Int(w / 2, h / 2);
 
-            ScatterResource(treeResource, w, h, saCenter);
-            ScatterResource(stoneResource, w, h, saCenter);
-            ScatterResource(ironResource, w, h, saCenter);
+            ScatterResourceInstanced(treeResource, w, h, saCenter);
+            ScatterResourceInstanced(stoneResource, w, h, saCenter);
+            ScatterResourceInstanced(ironResource, w, h, saCenter);
 
-            Debug.Log($"[ResourceScatterer] Scattered {allResources.Count} resource nodes.");
+            Debug.Log("[ResourceScatterer] Scattered " + ResourceCount + " resources (instanced).");
         }
 
-        private void ScatterResource(ResourceNodeSO res, int w, int h, Vector2Int saCenter)
+        private void ScatterResourceInstanced(ResourceNodeSO res, int w, int h, Vector2Int saCenter)
         {
             if (res == null || res.validTerrain == null || res.validTerrain.Length == 0) return;
 
             float effectiveDensity = res.density * globalDensity;
+            var recentPositions = new List<Vector2Int>();
+
+            // Determine mesh/material
+            Mesh mesh = null;
+            Material mat = null;
+            if (res.resourceType == ResourceType.Tree) { mesh = treeMesh; mat = treeMat; }
+            else if (res.resourceType == ResourceType.Stone) { mesh = stoneMesh; mat = stoneMat; }
 
             for (int y = 0; y < h; y++)
             {
                 for (int x = 0; x < w; x++)
                 {
-                    // Check terrain type
                     TerrainType t = terrainGenerator.GetTerrainType(x, y);
                     bool valid = false;
-                    foreach (var vt in res.validTerrain)
-                    {
-                        if (t == vt) { valid = true; break; }
-                    }
+                    foreach (var vt in res.validTerrain) if (t == vt) { valid = true; break; }
                     if (!valid) continue;
 
-                    // Exclude starting area
                     float distToStart = Vector2.Distance(new Vector2(x, y), saCenter);
                     if (distToStart < startingAreaRadius) continue;
-
-                    // Density check
                     if ((float)rng.NextDouble() > effectiveDensity) continue;
 
-                    // Cluster check: skip if too close to another resource of same type
-                    // (simple distance check against recent placements)
+                    // Cluster check
                     bool tooClose = false;
-                    foreach (var go in allResources)
+                    for (int i = recentPositions.Count - 1; i >= 0 && i >= recentPositions.Count - 50; i--)
                     {
-                        if (go == null) continue;
-                        var existingHolder = go.GetComponent<ResourceHolder>();
-                        if (existingHolder != null && existingHolder.resourceType == res.resourceType)
-                        {
-                            float d = Vector3.Distance(go.transform.position, new Vector3(x, 0, y));
-                            if (d < 1.5f) { tooClose = true; break; }
-                        }
+                        if (Mathf.Abs(recentPositions[i].x - x) + Mathf.Abs(recentPositions[i].y - y) < 2)
+                        { tooClose = true; break; }
                     }
                     if (tooClose) continue;
+                    recentPositions.Add(new Vector2Int(x, y));
 
-                    // Create resource node
                     Vector3 worldPos = terrainMesh.GridToWorldCenter(x, y);
                     float heightScale = Mathf.Lerp(res.minHeight, res.maxHeight, (float)rng.NextDouble());
-                    GameObject node = CreateResourceVisual(res, worldPos, heightScale);
-                    node.transform.SetParent(resourceParent, false);
+                    float randomRot = (float)rng.NextDouble() * 360f;
 
-                    var holder = node.AddComponent<ResourceHolder>();
-                    holder.resourceType = res.resourceType;
-                    holder.resourceSO = res;
-
-                    allResources.Add(node);
+                    // If custom prefab, use GameObject
+                    if (res.prefab != null)
+                    {
+                        var go = Instantiate(res.prefab, worldPos, Quaternion.Euler(0, randomRot, 0), resourceParent);
+                        go.name = res.displayName;
+                        go.transform.localScale = Vector3.one * heightScale;
+                        var holder = go.AddComponent<ResourceHolder>();
+                        holder.resourceType = res.resourceType;
+                        holder.resourceSO = res;
+                        prefabInstances.Add(go);
+                    }
+                    else if (mesh != null)
+                    {
+                        // Use instanced rendering
+                        var matrix = Matrix4x4.TRS(worldPos, Quaternion.Euler(0, randomRot, 0), Vector3.one * heightScale);
+                        instances.Add(new ResourceInstance
+                        {
+                            matrix = matrix,
+                            color = res.primaryColor,
+                            mesh = mesh,
+                            material = mat
+                        });
+                    }
                 }
             }
         }
 
-        private GameObject CreateResourceVisual(ResourceNodeSO res, Vector3 worldPos, float heightScale)
+        private void EnsureProceduralMeshes()
         {
-            // 如果有自定义预制体，直接实例化
-            if (res.prefab != null)
+            if (treeMesh == null)
             {
-                var prefabGo = Instantiate(res.prefab, worldPos, Quaternion.identity);
-                prefabGo.name = res.displayName;
-                float randomScale = Mathf.Lerp(res.minHeight, res.maxHeight, (float)rng.NextDouble());
-                prefabGo.transform.localScale = Vector3.one * randomScale;
-                return prefabGo;
+                // Simple tree: merged trunk + foliage
+                treeMesh = new Mesh { name = "TreeInstanced" };
+                // Build a simple cone-like tree
+                var verts = new List<Vector3>();
+                var tris = new List<int>();
+                // Trunk (thin cylinder)
+                AddCylinder(verts, tris, 0.08f, 0.0f, 0.4f, 6);
+                // Foliage (cone)
+                AddCone(verts, tris, 0.35f, 0.4f, 1.0f, 8);
+                treeMesh.SetVertices(verts);
+                treeMesh.SetTriangles(tris, 0);
+                treeMesh.RecalculateNormals();
+                treeMesh.RecalculateBounds();
+
+                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                treeMat = new Material(shader) { name = "TreeInstancedMat" };
+                treeMat.enableInstancing = true;
             }
 
-            GameObject go2 = new GameObject(res.displayName);
-            go2.transform.position = worldPos;
-
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null || !shader.isSupported) shader = Shader.Find("Standard");
-            var go = go2;
-
-            switch (res.resourceType)
+            if (stoneMesh == null)
             {
-                case ResourceType.Tree:
-                    // Trunk
-                    var trunk = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                    trunk.name = "Trunk";
-                    trunk.transform.SetParent(go.transform, false);
-                    trunk.transform.localScale = new Vector3(0.15f, heightScale * 0.4f, 0.15f);
-                    trunk.transform.localPosition = new Vector3(0, heightScale * 0.2f, 0);
-                    var trunkMat = new Material(shader);
-                    trunkMat.color = new Color(0.35f, 0.22f, 0.10f);
-                    trunk.GetComponent<MeshRenderer>().material = trunkMat;
-                    if (Application.isPlaying) Destroy(trunk.GetComponent<Collider>()); else DestroyImmediate(trunk.GetComponent<Collider>());
+                stoneMesh = new Mesh { name = "StoneInstanced" };
+                var verts = new List<Vector3>();
+                var tris = new List<int>();
+                AddBox(verts, tris, 0.3f, 0.2f, 0.3f);
+                AddBox(verts, tris, new Vector3(0.2f, 0.05f, 0.15f), new Vector3(0.15f, 0.12f, 0.12f));
+                stoneMesh.SetVertices(verts);
+                stoneMesh.SetTriangles(tris, 0);
+                stoneMesh.RecalculateNormals();
+                stoneMesh.RecalculateBounds();
 
-                    // Foliage (cone)
-                    var foliage = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                    foliage.name = "Foliage";
-                    foliage.transform.SetParent(go.transform, false);
-                    foliage.transform.localScale = new Vector3(0.6f, heightScale * 0.4f, 0.6f);
-                    foliage.transform.localPosition = new Vector3(0, heightScale * 0.65f, 0);
-                    var leafMat = new Material(shader);
-                    leafMat.color = res.primaryColor;
-                    foliage.GetComponent<MeshRenderer>().material = leafMat;
-                    if (Application.isPlaying) Destroy(foliage.GetComponent<Collider>()); else DestroyImmediate(foliage.GetComponent<Collider>());
-                    break;
-
-                case ResourceType.Stone:
-                    // Cluster of small rocks
-                    int rockCount = 2 + rng.Next(3);
-                    for (int i = 0; i < rockCount; i++)
-                    {
-                        var rock = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        rock.name = $"Rock_{i}";
-                        rock.transform.SetParent(go.transform, false);
-                        float s = 0.2f + (float)rng.NextDouble() * 0.3f;
-                        rock.transform.localScale = new Vector3(s, s * 0.7f, s);
-                        float ox = (float)(rng.NextDouble() - 0.5) * 0.5f;
-                        float oz = (float)(rng.NextDouble() - 0.5) * 0.5f;
-                        rock.transform.localPosition = new Vector3(ox, s * 0.35f, oz);
-                        rock.transform.rotation = Random.rotation;
-                        var rockMat = new Material(shader);
-                        rockMat.color = res.primaryColor;
-                        rock.GetComponent<MeshRenderer>().material = rockMat;
-                        if (Application.isPlaying) Destroy(rock.GetComponent<Collider>()); else DestroyImmediate(rock.GetComponent<Collider>());
-                    }
-                    break;
-
-                case ResourceType.Iron:
-                    // Dark metallic deposit
-                    var iron = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    iron.name = "IronDeposit";
-                    iron.transform.SetParent(go.transform, false);
-                    iron.transform.localScale = new Vector3(0.5f, 0.35f, 0.5f);
-                    iron.transform.localPosition = new Vector3(0, 0.17f, 0);
-                    iron.transform.rotation = Random.rotation;
-                    var ironMat = new Material(shader);
-                    ironMat.color = res.primaryColor;
-                    ironMat.SetFloat("_Smoothness", 0.6f);
-                    iron.GetComponent<MeshRenderer>().material = ironMat;
-                    if (Application.isPlaying) Destroy(iron.GetComponent<Collider>()); else DestroyImmediate(iron.GetComponent<Collider>());
-
-                    // Add a couple smaller bits
-                    for (int i = 0; i < 2; i++)
-                    {
-                        var bit = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                        bit.name = $"IronBit_{i}";
-                        bit.transform.SetParent(go.transform, false);
-                        bit.transform.localScale = new Vector3(0.2f, 0.15f, 0.2f);
-                        float ox = (float)(rng.NextDouble() - 0.5) * 0.6f;
-                        float oz = (float)(rng.NextDouble() - 0.5) * 0.6f;
-                        bit.transform.localPosition = new Vector3(ox, 0.08f, oz);
-                        bit.transform.rotation = Random.rotation;
-                        bit.GetComponent<MeshRenderer>().material = new Material(ironMat);
-                        if (Application.isPlaying) Destroy(bit.GetComponent<Collider>()); else DestroyImmediate(bit.GetComponent<Collider>());
-                    }
-                    break;
+                var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+                stoneMat = new Material(shader) { name = "StoneInstancedMat" };
+                stoneMat.enableInstancing = true;
             }
+        }
 
-            return go;
+        private static void AddCylinder(List<Vector3> verts, List<int> tris, float r, float y0, float y1, int segs)
+        {
+            int baseIdx = verts.Count;
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segs;
+                float a1 = (i + 1) * Mathf.PI * 2f / segs;
+                verts.Add(new Vector3(Mathf.Cos(a0) * r, y0, Mathf.Sin(a0) * r));
+                verts.Add(new Vector3(Mathf.Cos(a1) * r, y0, Mathf.Sin(a1) * r));
+                verts.Add(new Vector3(Mathf.Cos(a1) * r, y1, Mathf.Sin(a1) * r));
+                verts.Add(new Vector3(Mathf.Cos(a0) * r, y1, Mathf.Sin(a0) * r));
+                int b = baseIdx + i * 4;
+                tris.Add(b); tris.Add(b + 2); tris.Add(b + 1);
+                tris.Add(b); tris.Add(b + 3); tris.Add(b + 2);
+            }
+        }
+
+        private static void AddCone(List<Vector3> verts, List<int> tris, float r, float y0, float y1, int segs)
+        {
+            int tipIdx = verts.Count;
+            verts.Add(new Vector3(0, y1, 0));
+            int baseIdx = verts.Count;
+            for (int i = 0; i < segs; i++)
+            {
+                float a0 = i * Mathf.PI * 2f / segs;
+                float a1 = (i + 1) * Mathf.PI * 2f / segs;
+                verts.Add(new Vector3(Mathf.Cos(a0) * r, y0, Mathf.Sin(a0) * r));
+                verts.Add(new Vector3(Mathf.Cos(a1) * r, y0, Mathf.Sin(a1) * r));
+                int b = baseIdx + i * 2;
+                tris.Add(tipIdx); tris.Add(b + 1); tris.Add(b);
+            }
+        }
+
+        private static void AddBox(List<Vector3> verts, List<int> tris, float sx, float sy, float sz)
+        {
+            AddBox(verts, tris, new Vector3(0, sy * 0.5f, 0), new Vector3(sx, sy, sz));
+        }
+
+        private static void AddBox(List<Vector3> verts, List<int> tris, Vector3 center, Vector3 size)
+        {
+            int b = verts.Count;
+            float hx = size.x * 0.5f, hy = size.y * 0.5f, hz = size.z * 0.5f;
+            verts.Add(center + new Vector3(-hx, -hy, -hz));
+            verts.Add(center + new Vector3(hx, -hy, -hz));
+            verts.Add(center + new Vector3(hx, -hy, hz));
+            verts.Add(center + new Vector3(-hx, -hy, hz));
+            verts.Add(center + new Vector3(-hx, hy, -hz));
+            verts.Add(center + new Vector3(hx, hy, -hz));
+            verts.Add(center + new Vector3(hx, hy, hz));
+            verts.Add(center + new Vector3(-hx, hy, hz));
+            // 12 triangles
+            tris.Add(b + 0); tris.Add(b + 4); tris.Add(b + 5); tris.Add(b + 0); tris.Add(b + 5); tris.Add(b + 1);
+            tris.Add(b + 1); tris.Add(b + 5); tris.Add(b + 6); tris.Add(b + 1); tris.Add(b + 6); tris.Add(b + 2);
+            tris.Add(b + 2); tris.Add(b + 6); tris.Add(b + 7); tris.Add(b + 2); tris.Add(b + 7); tris.Add(b + 3);
+            tris.Add(b + 3); tris.Add(b + 7); tris.Add(b + 4); tris.Add(b + 3); tris.Add(b + 4); tris.Add(b + 0);
+            tris.Add(b + 4); tris.Add(b + 7); tris.Add(b + 6); tris.Add(b + 4); tris.Add(b + 6); tris.Add(b + 5);
+            tris.Add(b + 0); tris.Add(b + 1); tris.Add(b + 2); tris.Add(b + 0); tris.Add(b + 2); tris.Add(b + 3);
         }
 
         public void Clear()
         {
-            foreach (var go in allResources)
+            instances.Clear();
+            foreach (var go in prefabInstances)
             {
                 if (go != null) { if (Application.isPlaying) Destroy(go); else DestroyImmediate(go); }
             }
-            allResources.Clear();
+            prefabInstances.Clear();
         }
 
-        /// <summary>Set seed and re-scatter.</summary>
-        public void SetSeed(int newSeed)
-        {
-            seed = newSeed;
-        }
+        public void SetSeed(int newSeed) { seed = newSeed; }
     }
 
     public class ResourceHolder : MonoBehaviour

@@ -137,7 +137,9 @@ namespace GridMap.UI
             GUILayout.EndScrollView();
 
             GUILayout.Space(4);
-            terrainMesh.showGrid = GUILayout.Toggle(terrainMesh.showGrid, " 显示网格线", toggleStyle);
+            bool gridOn = terrainMesh.showGrid;
+            bool newGrid = GUILayout.Toggle(gridOn, " 显示网格线", toggleStyle);
+            if (newGrid != gridOn) terrainMesh.ToggleGrid();
             GUILayout.Label("Tab: 切换  |  R: 旋转", smallLabel);
 
             GUI.DragWindow(new Rect(0, 0, 10000, 20));

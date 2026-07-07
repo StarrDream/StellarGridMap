@@ -1,0 +1,15 @@
+{
+    "name": "com.gridmap.module",
+    "version": "1.0.0",
+    "displayName": "GridMap Module",
+    "description": "通用网格生存建造地图模块 - 地形生成/编辑/建筑/资源/寻路阈值",
+    "unity": "2022.3",
+    "dependencies": {
+        "com.unity.render-pipelines.universal": "14.0.0"
+    },
+    "keywords": ["terrain", "grid", "building", "survival", "city-builder"],
+    "author": {
+        "name": "GridMap",
+        "url": ""
+    }
+}

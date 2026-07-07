@@ -158,8 +158,50 @@ namespace GridMap.Building
 
                     if (terrainGenerator != null)
                     {
-                        bool ok = terrainGenerator.IsBuildable(cell.x, cell.y, currentBuilding.buildableTerrain);
-                        if (!ok) return false;
+                        TerrainType cellType = terrainGenerator.GetTerrainType(cell.x, cell.y);
+
+                        // 检查建造区域规则
+                        switch (currentBuilding.zoneRule)
+                        {
+                            case BuildZoneRule.AnyOf:
+                                bool found = false;
+                                if (currentBuilding.requiredTerrain != null)
+                                    foreach (var t in currentBuilding.requiredTerrain)
+                                        if (cellType == t) { found = true; break; }
+                                if (!found) return false;
+                                break;
+
+                            case BuildZoneRule.NotIn:
+                                if (currentBuilding.forbiddenTerrain != null)
+                                    foreach (var t in currentBuilding.forbiddenTerrain)
+                                        if (cellType == t) return false;
+                                break;
+
+                            case BuildZoneRule.RequireWater:
+                                if (cellType != TerrainType.DeepWater && cellType != TerrainType.ShallowWater)
+                                    return false;
+                                break;
+
+                            case BuildZoneRule.AdjacentWater:
+                                bool hasAdjacentWater = false;
+                                for (int ax = -1; ax <= 1 && !hasAdjacentWater; ax++)
+                                    for (int ay = -1; ay <= 1 && !hasAdjacentWater; ay++)
+                                    {
+                                        if (ax == 0 && ay == 0) continue;
+                                        if (terrainGenerator.IsWater(cell.x + ax, cell.y + ay))
+                                            hasAdjacentWater = true;
+                                    }
+                                if (!hasAdjacentWater) return false;
+                                break;
+
+                            case BuildZoneRule.AllOf:
+                                bool allMatch = false;
+                                if (currentBuilding.requiredTerrain != null)
+                                    foreach (var t in currentBuilding.requiredTerrain)
+                                        if (cellType == t) { allMatch = true; break; }
+                                if (!allMatch) return false;
+                                break;
+                        }
                     }
 
                     float h = terrainMesh.GetCellWorldHeight(cell.x, cell.y);

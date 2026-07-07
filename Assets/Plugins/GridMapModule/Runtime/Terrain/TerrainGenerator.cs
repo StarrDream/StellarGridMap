@@ -239,5 +239,26 @@ namespace GridMap.Terrain
             TerrainType t = GetTerrainType(x, y);
             return t == TerrainType.DeepWater || t == TerrainType.ShallowWater;
         }
+
+        /// <summary>获取指定坐标的寻路成本 (0=最佳 255=不可通行)</summary>
+        public int GetPathfindingCost(int x, int y)
+        {
+            if (!InBounds(x, y) || terrainData == null) return 255;
+            return grid[x, y].terrainType switch
+            {
+                TerrainType.DeepWater => terrainData.pathCostDeepWater,
+                TerrainType.ShallowWater => terrainData.pathCostShallowWater,
+                TerrainType.Sand => terrainData.pathCostSand,
+                TerrainType.Grass => terrainData.pathCostGrass,
+                TerrainType.Forest => terrainData.pathCostForest,
+                TerrainType.DenseForest => terrainData.pathCostDenseForest,
+                TerrainType.Rock => terrainData.pathCostRock,
+                TerrainType.Snow => terrainData.pathCostSnow,
+                _ => 255
+            };
+        }
+
+        /// <summary>该格子是否可通行 (寻路成本 < 255)</summary>
+        public bool IsWalkable(int x, int y) => GetPathfindingCost(x, y) < 255;
     }
 }

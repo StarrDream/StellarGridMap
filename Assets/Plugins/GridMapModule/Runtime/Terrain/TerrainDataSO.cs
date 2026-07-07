@@ -57,6 +57,16 @@ namespace GridMap.Terrain
         [Header("资源")]
         [Range(0f, 1f)] public float resourceDensity = 0.4f;
 
+        [Header("寻路成本 (0=最佳 255=不可通行)")]
+        public int pathCostDeepWater = 255;
+        public int pathCostShallowWater = 200;
+        public int pathCostSand = 120;
+        public int pathCostGrass = 50;
+        public int pathCostForest = 80;
+        public int pathCostDenseForest = 120;
+        public int pathCostRock = 150;
+        public int pathCostSnow = 180;
+
         public int mapWidth => GetMapWidth();
         public int mapHeight => GetMapHeight();
 

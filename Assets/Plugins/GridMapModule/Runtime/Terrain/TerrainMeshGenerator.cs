@@ -13,10 +13,13 @@ namespace GridMap.Terrain
         public Color deepWaterColor = new Color(0.08f, 0.18f, 0.42f, 0.82f);
         public Color shallowWaterColor = new Color(0.20f, 0.40f, 0.65f, 0.70f);
 
-        [Header("Grid Overlay")]
-        public bool showGrid = true;
-        public Color gridLineColor = new Color(0.9f, 0.2f, 0.2f, 0.5f);
-        public float gridLineThickness = 0.03f;
+        [Header("网格设置")]
+        public GridDisplayMode gridDisplayMode = GridDisplayMode.Off;
+        public Color gridLineColor = new Color(0.85f, 0.15f, 0.15f, 0.6f);
+        public float gridLineThickness = 0.02f;
+
+        // Backwards compat
+        public bool showGrid { get => gridDisplayMode != GridDisplayMode.Off; set => gridDisplayMode = value ? GridDisplayMode.Full : GridDisplayMode.Off; }
 
         private static readonly Color[] BiomeColors =
         {
@@ -68,9 +71,16 @@ namespace GridMap.Terrain
 
         public void ToggleGrid()
         {
-            showGrid = !showGrid;
+            gridDisplayMode = gridDisplayMode == GridDisplayMode.Off ? GridDisplayMode.Full : GridDisplayMode.Off;
             if (gridOverlay != null)
-                gridOverlay.SetVisible(showGrid);
+                gridOverlay.SetDisplayMode(gridDisplayMode);
+        }
+
+        /// <summary>建造/编辑时更新局部网格位置</summary>
+        public void UpdateLocalGrid(Vector2Int center)
+        {
+            if (gridOverlay != null)
+                gridOverlay.UpdateLocal(center);
         }
 
         public void GenerateMesh(TerrainCell[,] grid, int width, int height, int seed)
@@ -98,11 +108,13 @@ namespace GridMap.Terrain
             if (gridOverlay == null)
                 gridOverlay = gameObject.AddComponent<GridLineOverlay>();
             gridOverlay.lineColor = gridLineColor;
+            gridOverlay.lineHalfWidth = gridLineThickness;
+            gridOverlay.displayMode = gridDisplayMode;
             int vertCountX = cachedWidth + 1;
             Vector3[] terrainVerts = meshFilter.sharedMesh?.vertices;
             if (terrainVerts != null)
                 gridOverlay.Build(cachedWidth, cachedHeight, transform, terrainVerts, vertCountX);
-            gridOverlay.SetVisible(showGrid);
+            gridOverlay.SetDisplayMode(gridDisplayMode);
         }
 
         private void RebuildMeshGeometry()
