@@ -17,6 +17,8 @@ namespace GridMap.Terrain
         public int maxClusterSize = 5;
 
         [Header("Visuals")]
+        [Tooltip("拖入预制体后将使用此预制体替代程序化模型")]
+        public GameObject prefab;
         public Color primaryColor = Color.white;
         public Color secondaryColor = Color.gray;
         public float minHeight = 0.8f;

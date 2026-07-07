@@ -58,6 +58,36 @@ namespace GridMap.Module.Data
         /// <summary>检查是否有有效数据</summary>
         public bool HasData => !string.IsNullOrEmpty(heightMapJson) && width > 0 && height > 0;
 
+        // ─── 运行时 JSON 文件保存/加载 ───
+
+        /// <summary>保存到 persistentDataPath (运行时调用)</summary>
+        public void SaveToFile(string fileName = "gridmap_mapdata.json")
+        {
+            string path = System.IO.Path.Combine(Application.persistentDataPath, fileName);
+            var json = JsonUtility.ToJson(this, true);
+            System.IO.File.WriteAllText(path, json);
+            Debug.Log($"[GridMap] 地图数据已保存: {path}");
+        }
+
+        /// <summary>从 persistentDataPath 加载 (运行时调用)</summary>
+        public static MapDataSO LoadFromFile(string fileName = "gridmap_mapdata.json")
+        {
+            string path = System.IO.Path.Combine(Application.persistentDataPath, fileName);
+            if (!System.IO.File.Exists(path)) return null;
+            var json = System.IO.File.ReadAllText(path);
+            var data = ScriptableObject.CreateInstance<MapDataSO>();
+            JsonUtility.FromJsonOverwrite(json, data);
+            Debug.Log($"[GridMap] 地图数据已加载: {path}");
+            return data;
+        }
+
+        /// <summary>检查存档文件是否存在</summary>
+        public static bool HasSaveFile(string fileName = "gridmap_mapdata.json")
+        {
+            string path = System.IO.Path.Combine(Application.persistentDataPath, fileName);
+            return System.IO.File.Exists(path);
+        }
+
         // ─── 序列化辅助 ───
 
         private static string Serialize2D(float[,] arr)

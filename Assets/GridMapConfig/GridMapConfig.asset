@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68c83486783794848a5149b3ec6a72fc, type: 3}
+  m_Name: GridMapConfig
+  m_EditorClassIdentifier: 
+  terrainConfig: {fileID: 11400000, guid: e3be2292bba23544b9e2474ac35f5096, type: 2}
+  biomeTextureConfig: {fileID: 11400000, guid: dfe6794dd008ffc4d9f2172d1ae63154, type: 2}
+  buildings:
+  - {fileID: 11400000, guid: a60fb1179d8998343a3c235fcbbfcfce, type: 2}
+  - {fileID: 11400000, guid: fbe09439e66cf1048a88637af183ce15, type: 2}
+  - {fileID: 11400000, guid: 42c2cbaf06c18b149b7a4916a6824926, type: 2}
+  - {fileID: 11400000, guid: e0a5a4856e4bc28419507b99e130da17, type: 2}
+  - {fileID: 11400000, guid: 29d7dee1ea28b5446a0631a178a3846e, type: 2}
+  - {fileID: 11400000, guid: 622a6c9b4cf4bcc4c983ef0fa3a151ca, type: 2}
+  - {fileID: 11400000, guid: 2b98a34ba8460ee4db9456523e9685d7, type: 2}
+  resources:
+  - {fileID: 11400000, guid: d2401c4ec8656ae419d526c37e8d4236, type: 2}
+  - {fileID: 11400000, guid: a965c19cbaa9aa84ba301dd5c08789e0, type: 2}
+  presets: []

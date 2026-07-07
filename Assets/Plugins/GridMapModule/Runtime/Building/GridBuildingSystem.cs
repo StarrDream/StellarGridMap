@@ -219,9 +219,18 @@ namespace GridMap.Building
 
         private GameObject CreateBuildingGameObject(BuildingDataSO data, Vector3 worldPos, Vector2Int placedSize, bool rotated)
         {
-            GameObject go = new GameObject(data.buildingName);
-            go.transform.position = worldPos;
-            if (rotated) go.transform.rotation = Quaternion.Euler(0, 90, 0);
+            // 如果有自定义预制体，直接实例化
+            if (data.prefab != null)
+            {
+                var prefabGo = Instantiate(data.prefab, worldPos, rotated ? Quaternion.Euler(0, 90, 0) : Quaternion.identity);
+                prefabGo.name = data.buildingName;
+                return prefabGo;
+            }
+
+            GameObject go2 = new GameObject(data.buildingName);
+            go2.transform.position = worldPos;
+            if (rotated) go2.transform.rotation = Quaternion.Euler(0, 90, 0);
+            var go = go2;
 
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null || !shader.isSupported)

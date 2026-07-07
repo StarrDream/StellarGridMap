@@ -15,6 +15,8 @@ namespace GridMap.Module.Config
         {
             public TerrainType type;
             public string displayName;
+            [Tooltip("拖入自定义贴图后将使用此贴图替代程序化生成")]
+            public Texture2D customTexture;
             public Color baseColor;
             public Color variationColor;
             [Range(0.01f, 0.2f)] public float noiseScale;

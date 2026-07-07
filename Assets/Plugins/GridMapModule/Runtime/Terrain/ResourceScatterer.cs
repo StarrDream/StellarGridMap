@@ -118,11 +118,22 @@ namespace GridMap.Terrain
 
         private GameObject CreateResourceVisual(ResourceNodeSO res, Vector3 worldPos, float heightScale)
         {
-            GameObject go = new GameObject(res.displayName);
-            go.transform.position = worldPos;
+            // 如果有自定义预制体，直接实例化
+            if (res.prefab != null)
+            {
+                var prefabGo = Instantiate(res.prefab, worldPos, Quaternion.identity);
+                prefabGo.name = res.displayName;
+                float randomScale = Mathf.Lerp(res.minHeight, res.maxHeight, (float)rng.NextDouble());
+                prefabGo.transform.localScale = Vector3.one * randomScale;
+                return prefabGo;
+            }
+
+            GameObject go2 = new GameObject(res.displayName);
+            go2.transform.position = worldPos;
 
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null || !shader.isSupported) shader = Shader.Find("Standard");
+            var go = go2;
 
             switch (res.resourceType)
             {

@@ -37,6 +37,8 @@ namespace GridMap.Building
         public float maxSlopeDiff = 1.5f; // Max world-height difference between cells in footprint
 
         [Header("3D Visuals")]
+        [Tooltip("拖入预制体后将使用此预制体替代程序化模型")]
+        public GameObject prefab;
         public Color color = new Color(0.7f, 0.5f, 0.3f, 1f);
         public float height = 1.5f;
         public Color validColor = new Color(0f, 1f, 0f, 0.4f);
