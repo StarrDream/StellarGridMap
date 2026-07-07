@@ -132,7 +132,7 @@ namespace GridMap.Terrain
 
         private void ScatterResourceInstanced(ResourceNodeSO res, int w, int h, Vector2Int saCenter)
         {
-            if (res == null || res.validTerrain == null || res.validTerrain.Length == 0) return;
+            if (res == null || res.validBiomes == null || res.validBiomes.Length == 0) return;
 
             float effectiveDensity = res.density * globalDensity;
             var recentPositions = new List<Vector2Int>();
@@ -147,10 +147,8 @@ namespace GridMap.Terrain
             {
                 for (int x = 0; x < w; x++)
                 {
-                    TerrainType t = terrainGenerator.GetTerrainType(x, y);
-                    bool valid = false;
-                    foreach (var vt in res.validTerrain) if (t == vt) { valid = true; break; }
-                    if (!valid) continue;
+                    int biomeId = terrainGenerator.GetBiomeId(x, y);
+                    if (!BiomeRegistrySO.Contains(biomeId, res.validBiomes)) continue;
 
                     float distToStart = Vector2.Distance(new Vector2(x, y), saCenter);
                     if (distToStart < startingAreaRadius) continue;

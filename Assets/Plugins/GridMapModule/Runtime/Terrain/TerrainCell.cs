@@ -1,6 +1,3 @@
-using System.Collections.Generic;
-using UnityEngine;
-
 namespace GridMap.Terrain
 {
     public struct TerrainCell
@@ -9,6 +6,6 @@ namespace GridMap.Terrain
         public int y;
         public float height;
         public float moisture;
-        public TerrainType terrainType;
+        public int biomeId;  // 地貌 ID，对应 BiomeRegistrySO 中的 BiomeDefSO.id
     }
 }

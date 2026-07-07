@@ -47,11 +47,11 @@ namespace GridMap.Module.Data
             heightMapJson = Serialize2D(gen.HeightMap);
             moistureMapJson = Serialize2D(gen.MoistureMap);
 
-            // Save terrain types
+            // Save biome IDs
             var types = new int[gen.Width, gen.Height];
             for (int y = 0; y < gen.Height; y++)
                 for (int x = 0; x < gen.Width; x++)
-                    types[x, y] = (int)gen.GetTerrainType(x, y);
+                    types[x, y] = gen.GetBiomeId(x, y);
             terrainTypesJson = Serialize2DInt(types);
         }
 

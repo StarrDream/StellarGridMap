@@ -11,14 +11,14 @@ namespace GridMap.Module
         // ─── 地形 ───
         /// <summary>使用指定配置生成地形</summary>
         void GenerateTerrain(Config.TerrainConfigSO config);
-        /// <summary>获取指定坐标的地貌类型</summary>
-        Terrain.TerrainType GetTerrainAt(int x, int y);
+        /// <summary>获取指定坐标的地貌 ID</summary>
+        int GetBiomeAt(int x, int y);
         /// <summary>获取地图宽度</summary>
         int MapWidth { get; }
         /// <summary>获取地图高度</summary>
         int MapHeight { get; }
         /// <summary>是否可建造</summary>
-        bool CanBuildAt(int x, int y, Terrain.TerrainType[] allowedTypes);
+        bool CanBuildAt(int x, int y, int[] allowedBiomes);
 
         // ─── 地图数据 ───
         /// <summary>保存当前地图数据到 SO</summary>

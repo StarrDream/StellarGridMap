@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using GridMap.Terrain;
 
 namespace GridMap.Building
 {
@@ -16,11 +15,11 @@ namespace GridMap.Building
     /// <summary>建造区域判定规则</summary>
     public enum BuildZoneRule
     {
-        AnyOf,           // 任一匹配：地形在 requiredTerrain 中即可
-        AllOf,           // 全部匹配：足迹内所有格子都必须是 requiredTerrain 中的类型
-        NotIn,           // 排除：地形不在 forbiddenTerrain 中即可
-        RequireWater,    // 必须在水域中
-        AdjacentWater,   // 必须邻水（相邻格子有水域）
+        AnyOf,
+        AllOf,
+        NotIn,
+        RequireWater,
+        AdjacentWater,
     }
 
     [CreateAssetMenu(fileName = "BuildingData", menuName = "GridMap/Building Data")]
@@ -35,17 +34,17 @@ namespace GridMap.Building
         public Vector2Int size = new Vector2Int(1, 1);
 
         [Header("建造区域规则")]
+        [Tooltip("规则类型")]
         public BuildZoneRule zoneRule = BuildZoneRule.AnyOf;
-        [Tooltip("需要的地形类型")]
-        public TerrainType[] requiredTerrain = { TerrainType.Grass, TerrainType.Sand, TerrainType.Forest };
-        [Tooltip("禁止的地形类型")]
-        public TerrainType[] forbiddenTerrain = { TerrainType.DeepWater };
+        [Tooltip("需要的地貌 ID 列表 (对应 BiomeRegistry 中的 id)")]
+        public int[] requiredBiomes = { 3 };       // 默认草地
+        [Tooltip("禁止的地貌 ID 列表")]
+        public int[] forbiddenBiomes = { 0, 1 };    // 默认禁止深水浅水
 
         [Header("建造限制")]
         [Range(0f, 5f)] public float maxSlopeDiff = 1.5f;
 
         [Header("3D 视觉")]
-        [Tooltip("拖入预制体后将使用此预制体替代程序化模型")]
         public GameObject prefab;
         public Color color = new Color(0.7f, 0.5f, 0.3f, 1f);
         public float height = 1.5f;

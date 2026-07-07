@@ -234,8 +234,8 @@ namespace GridMap.Terrain
 
         private float GetCellWorldHeight(TerrainCell cell)
         {
-            if (cell.terrainType == TerrainType.DeepWater) return waterHeight - 2f;
-            if (cell.terrainType == TerrainType.ShallowWater) return waterHeight - 0.6f;
+            if (cell.biomeId == 0) return waterHeight - 2f;  // DeepWater
+            if (cell.biomeId == 1) return waterHeight - 0.6f;  // ShallowWater
             return waterHeight + cell.height * heightScale;
         }
 
@@ -289,10 +289,9 @@ namespace GridMap.Terrain
             if (col != null) DestroyImmediate(col);
         }
 
-        public Color GetTerrainColor(TerrainType type)
+        public Color GetTerrainColor(int biomeId)
         {
-            int idx = (int)type;
-            return (idx >= 0 && idx < BiomeColors.Length) ? BiomeColors[idx] : Color.white;
+            return (biomeId >= 0 && biomeId < BiomeColors.Length) ? BiomeColors[biomeId] : Color.white;
         }
 
         public void Clear()

@@ -158,27 +158,23 @@ namespace GridMap.Building
 
                     if (terrainGenerator != null)
                     {
-                        TerrainType cellType = terrainGenerator.GetTerrainType(cell.x, cell.y);
+                        int cellBiome = terrainGenerator.GetBiomeId(cell.x, cell.y);
 
                         // 检查建造区域规则
                         switch (currentBuilding.zoneRule)
                         {
                             case BuildZoneRule.AnyOf:
-                                bool found = false;
-                                if (currentBuilding.requiredTerrain != null)
-                                    foreach (var t in currentBuilding.requiredTerrain)
-                                        if (cellType == t) { found = true; break; }
-                                if (!found) return false;
+                                if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes))
+                                    return false;
                                 break;
 
                             case BuildZoneRule.NotIn:
-                                if (currentBuilding.forbiddenTerrain != null)
-                                    foreach (var t in currentBuilding.forbiddenTerrain)
-                                        if (cellType == t) return false;
+                                if (BiomeRegistrySO.Contains(cellBiome, currentBuilding.forbiddenBiomes))
+                                    return false;
                                 break;
 
                             case BuildZoneRule.RequireWater:
-                                if (cellType != TerrainType.DeepWater && cellType != TerrainType.ShallowWater)
+                                if (!terrainGenerator.IsWater(cell.x, cell.y))
                                     return false;
                                 break;
 
@@ -195,11 +191,8 @@ namespace GridMap.Building
                                 break;
 
                             case BuildZoneRule.AllOf:
-                                bool allMatch = false;
-                                if (currentBuilding.requiredTerrain != null)
-                                    foreach (var t in currentBuilding.requiredTerrain)
-                                        if (cellType == t) { allMatch = true; break; }
-                                if (!allMatch) return false;
+                                if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes))
+                                    return false;
                                 break;
                         }
                     }

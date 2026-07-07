@@ -258,7 +258,7 @@ namespace GridMap.Module.Editor
                 }
                 EditorGUILayout.EndHorizontal();
 
-                b.type = (TerrainType)EditorGUILayout.EnumPopup("地貌类型", b.type);
+                b.biomeId = EditorGUILayout.IntField("地貌ID", b.biomeId);
                 b.displayName = EditorGUILayout.TextField("名称", b.displayName);
 
                 var newTex = (Texture2D)EditorGUILayout.ObjectField("自定义贴图", b.customTexture, typeof(Texture2D), false);
@@ -283,7 +283,7 @@ namespace GridMap.Module.Editor
             if (GUILayout.Button("+ 添加地貌条目", GUILayout.Height(28)))
             {
                 var list = new System.Collections.Generic.List<BiomeTextureConfigSO.BiomeEntry>(btc.biomes);
-                list.Add(new BiomeTextureConfigSO.BiomeEntry { type = TerrainType.Grass, displayName = "新地貌" });
+                list.Add(new BiomeTextureConfigSO.BiomeEntry { biomeId = 3, displayName = "新地貌" });
                 btc.biomes = list.ToArray();
                 EditorUtility.SetDirty(btc);
             }
@@ -332,7 +332,7 @@ namespace GridMap.Module.Editor
 
                 // 地形条件
                 EditorGUILayout.LabelField("可分布地形", EditorStyles.boldLabel);
-                DrawTerrainTypeFlags(ref r.validTerrain);
+                DrawBiomeSelector(ref r.validBiomes);
 
                 EditorGUILayout.EndVertical();
                 EditorGUILayout.Space();
@@ -345,7 +345,7 @@ namespace GridMap.Module.Editor
                 EnsureDir(BasePath + "/Resources");
                 var so = ScriptableObject.CreateInstance<ResourceNodeSO>();
                 so.displayName = "新资源";
-                so.validTerrain = new[] { TerrainType.Grass };
+                so.validBiomes = new[] { 3 }; // 草地
                 var path = AssetDatabase.GenerateUniqueAssetPath(BasePath + "/Resources/NewResource.asset");
                 AssetDatabase.CreateAsset(so, path);
                 AssetDatabase.SaveAssets();
@@ -426,20 +426,19 @@ namespace GridMap.Module.Editor
                     case BuildZoneRule.AnyOf:
                     case BuildZoneRule.AllOf:
                         EditorGUILayout.LabelField("需要地形:", EditorStyles.miniLabel);
-                        DrawTerrainTypeFlags(ref b.requiredTerrain);
+                        DrawBiomeSelector(ref b.requiredBiomes);
                         break;
                     case BuildZoneRule.NotIn:
-                        EditorGUILayout.LabelField("禁止地形:", EditorStyles.miniLabel);
-                        DrawTerrainTypeFlags(ref b.forbiddenTerrain);
+                        EditorGUILayout.LabelField("禁止地貌:", EditorStyles.miniLabel);
+                        DrawBiomeSelector(ref b.forbiddenBiomes);
                         break;
                     case BuildZoneRule.RequireWater:
-                        EditorGUILayout.HelpBox("建筑必须放置在水中（深水/浅水）。", MessageType.Info);
+                        EditorGUILayout.HelpBox("建筑必须放置在水中。", MessageType.Info);
                         break;
                     case BuildZoneRule.AdjacentWater:
-                        EditorGUILayout.HelpBox("建筑必须相邻水域（至少一个相邻格子是水）。", MessageType.Info);
-                        // 仍然需要指定自身可建的地形
-                        EditorGUILayout.LabelField("自身可建地形:", EditorStyles.miniLabel);
-                        DrawTerrainTypeFlags(ref b.requiredTerrain);
+                        EditorGUILayout.HelpBox("建筑必须相邻水域。", MessageType.Info);
+                        EditorGUILayout.LabelField("自身可建地貌:", EditorStyles.miniLabel);
+                        DrawBiomeSelector(ref b.requiredBiomes);
                         break;
                 }
 
@@ -454,7 +453,7 @@ namespace GridMap.Module.Editor
                 EnsureDir(BasePath + "/Buildings");
                 var so = ScriptableObject.CreateInstance<BuildingDataSO>();
                 so.buildingName = "新建筑";
-                so.requiredTerrain = new[] { TerrainType.Grass };
+                so.requiredBiomes = new[] { 3 }; // 草地
                 var path = AssetDatabase.GenerateUniqueAssetPath(BasePath + "/Buildings/NewBuilding.asset");
                 AssetDatabase.CreateAsset(so, path);
                 AssetDatabase.SaveAssets();
@@ -484,33 +483,40 @@ namespace GridMap.Module.Editor
             }
         }
 
-        // ─── 地形类型多选器 ───
+        // ─── 地貌多选器 (基于 BiomeRegistry) ───
 
-        private static readonly string[] TerrainTypeNames = { "深水", "浅水", "沙地", "草地", "森林", "密林", "岩石", "雪地" };
-
-        private void DrawTerrainTypeFlags(ref TerrainType[] current)
+        private void DrawBiomeSelector(ref int[] current)
         {
-            if (current == null) current = new TerrainType[0];
-            var currentSet = new System.Collections.Generic.HashSet<TerrainType>(current);
+            if (config?.biomeTextureConfig == null) { EditorGUILayout.LabelField("请先初始化地貌贴图配置"); return; }
+            var btc = config.biomeTextureConfig;
+            if (btc.biomes == null || btc.biomes.Length == 0) { EditorGUILayout.LabelField("暂无地貌定义"); return; }
 
-            EditorGUILayout.BeginHorizontal();
-            for (int i = 0; i < 8; i++)
+            var currentSet = new System.Collections.Generic.HashSet<int>(current ?? new int[0]);
+
+            int cols = 4;
+            int rows = Mathf.CeilToInt(btc.biomes.Length / (float)cols);
+            for (int row = 0; row < rows; row++)
             {
-                var type = (TerrainType)i;
-                bool on = currentSet.Contains(type);
-                bool newVal = GUILayout.Toggle(on, TerrainTypeNames[i], "Button", GUILayout.Height(24));
-                if (newVal != on)
+                EditorGUILayout.BeginHorizontal();
+                for (int col = 0; col < cols; col++)
                 {
-                    if (newVal) currentSet.Add(type);
-                    else currentSet.Remove(type);
+                    int idx = row * cols + col;
+                    if (idx >= btc.biomes.Length) { GUILayout.FlexibleSpace(); continue; }
+                    var b = btc.biomes[idx];
+                    if (b == null) { GUILayout.FlexibleSpace(); continue; }
+                    bool on = currentSet.Contains(b.biomeId);
+                    bool newVal = GUILayout.Toggle(on, b.displayName, "Button", GUILayout.Height(24));
+                    if (newVal != on)
+                    {
+                        if (newVal) currentSet.Add(b.biomeId);
+                        else currentSet.Remove(b.biomeId);
+                    }
                 }
+                EditorGUILayout.EndHorizontal();
             }
-            EditorGUILayout.EndHorizontal();
 
-            var list = new System.Collections.Generic.List<TerrainType>();
-            for (int i = 0; i < 8; i++)
-                if (currentSet.Contains((TerrainType)i))
-                    list.Add((TerrainType)i);
+            var list = new System.Collections.Generic.List<int>(currentSet);
+            list.Sort();
             current = list.ToArray();
         }
 
@@ -635,15 +641,15 @@ namespace GridMap.Module.Editor
         {
             if (config == null) AutoInitConfigs();
             EnsureDir(BasePath + "/Buildings");
-            var defs = new (string name, BuildingCategory cat, int sx, int sy, Color color, float h, float slope, TerrainType[] terrain)[]
+            var defs = new (string name, BuildingCategory cat, int sx, int sy, Color color, float h, float slope)[]
             {
-                ("House", BuildingCategory.Housing, 1, 1, new Color(0.72f, 0.50f, 0.28f), 1.5f, 1.0f, new[] { TerrainType.Grass, TerrainType.Sand, TerrainType.Forest }),
-                ("LargeHouse", BuildingCategory.Housing, 1, 2, new Color(0.68f, 0.45f, 0.22f), 2.0f, 1.2f, new[] { TerrainType.Grass, TerrainType.Sand }),
-                ("Farm", BuildingCategory.Food, 2, 2, new Color(0.55f, 0.78f, 0.20f), 0.5f, 1.0f, new[] { TerrainType.Grass }),
-                ("Barn", BuildingCategory.Storage, 2, 3, new Color(0.55f, 0.45f, 0.35f), 1.8f, 1.5f, new[] { TerrainType.Grass, TerrainType.Sand }),
-                ("Woodcutter", BuildingCategory.Production, 1, 1, new Color(0.38f, 0.25f, 0.12f), 1.2f, 1.0f, new[] { TerrainType.Forest, TerrainType.DenseForest, TerrainType.Grass }),
-                ("Sawmill", BuildingCategory.Production, 1, 2, new Color(0.42f, 0.30f, 0.15f), 1.5f, 1.2f, new[] { TerrainType.Grass, TerrainType.Forest, TerrainType.Sand }),
-                ("Well", BuildingCategory.Decorative, 1, 1, new Color(0.25f, 0.55f, 0.85f), 1.0f, 1.0f, new[] { TerrainType.Grass, TerrainType.Sand }),
+                ("House", BuildingCategory.Housing, 1, 1, new Color(0.72f, 0.50f, 0.28f), 1.5f, 1.0f),
+                ("LargeHouse", BuildingCategory.Housing, 1, 2, new Color(0.68f, 0.45f, 0.22f), 2.0f, 1.2f),
+                ("Farm", BuildingCategory.Food, 2, 2, new Color(0.55f, 0.78f, 0.20f), 0.5f, 1.0f),
+                ("Barn", BuildingCategory.Storage, 2, 3, new Color(0.55f, 0.45f, 0.35f), 1.8f, 1.5f),
+                ("Woodcutter", BuildingCategory.Production, 1, 1, new Color(0.38f, 0.25f, 0.12f), 1.2f, 1.0f),
+                ("Sawmill", BuildingCategory.Production, 1, 2, new Color(0.42f, 0.30f, 0.15f), 1.5f, 1.2f),
+                ("Well", BuildingCategory.Decorative, 1, 1, new Color(0.25f, 0.55f, 0.85f), 1.0f, 1.0f),
             };
             var list = new System.Collections.Generic.List<BuildingDataSO>();
             foreach (var d in defs)
@@ -651,7 +657,7 @@ namespace GridMap.Module.Editor
                 var path = $"{BasePath}/Buildings/{d.name}.asset";
                 var bld = AssetDatabase.LoadAssetAtPath<BuildingDataSO>(path) ?? CreateSO<BuildingDataSO>(path);
                 bld.buildingName = d.name; bld.category = d.cat; bld.size = new Vector2Int(d.sx, d.sy);
-                bld.color = d.color; bld.height = d.h; bld.maxSlopeDiff = d.slope; bld.requiredTerrain = d.terrain;
+                bld.color = d.color; bld.height = d.h; bld.maxSlopeDiff = d.slope; bld.requiredBiomes = new[] { 3, 2, 4 };
                 EditorUtility.SetDirty(bld); list.Add(bld);
             }
             config.buildings = list.ToArray();
@@ -665,12 +671,12 @@ namespace GridMap.Module.Editor
             EnsureDir(BasePath + "/Resources");
             var tree = AssetDatabase.LoadAssetAtPath<ResourceNodeSO>($"{BasePath}/Resources/Tree.asset") ?? CreateSO<ResourceNodeSO>($"{BasePath}/Resources/Tree.asset");
             tree.displayName = "树木"; tree.resourceType = ResourceType.Tree; tree.primaryColor = new Color(0.18f, 0.42f, 0.15f);
-            tree.validTerrain = new[] { TerrainType.Forest, TerrainType.DenseForest, TerrainType.Grass }; tree.density = 0.25f; tree.minHeight = 1.2f; tree.maxHeight = 2.5f;
+            tree.validBiomes = new[] { 4, 5, 3 }; tree.density = 0.25f; tree.minHeight = 1.2f; tree.maxHeight = 2.5f;
             EditorUtility.SetDirty(tree);
 
             var stone = AssetDatabase.LoadAssetAtPath<ResourceNodeSO>($"{BasePath}/Resources/Stone.asset") ?? CreateSO<ResourceNodeSO>($"{BasePath}/Resources/Stone.asset");
             stone.displayName = "石头"; stone.resourceType = ResourceType.Stone; stone.primaryColor = new Color(0.55f, 0.52f, 0.48f);
-            stone.validTerrain = new[] { TerrainType.Rock, TerrainType.Grass, TerrainType.Forest }; stone.density = 0.04f; stone.minHeight = 0.3f; stone.maxHeight = 0.6f;
+            stone.validBiomes = new[] { 6, 3, 4 }; stone.density = 0.04f; stone.minHeight = 0.3f; stone.maxHeight = 0.6f;
             EditorUtility.SetDirty(stone);
 
             config.resources = new ResourceNodeSO[] { tree, stone };

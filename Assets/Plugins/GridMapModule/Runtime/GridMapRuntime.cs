@@ -38,9 +38,9 @@ namespace GridMap.Module
             terrainMesh?.GenerateMesh(terrainGenerator.Grid, terrainGenerator.Width, terrainGenerator.Height, terrainConfig.seed);
         }
 
-        public TerrainType GetTerrainAt(int x, int y) => terrainGenerator?.GetTerrainType(x, y) ?? TerrainType.DeepWater;
+        public int GetBiomeAt(int x, int y) => terrainGenerator?.GetBiomeId(x, y) ?? 0;
 
-        public bool CanBuildAt(int x, int y, TerrainType[] allowedTypes) => terrainGenerator?.IsBuildable(x, y, allowedTypes) ?? false;
+        public bool CanBuildAt(int x, int y, int[] allowedBiomes) => terrainGenerator?.IsBuildable(x, y, allowedBiomes) ?? false;
 
         // ─── 地图数据 ───
 

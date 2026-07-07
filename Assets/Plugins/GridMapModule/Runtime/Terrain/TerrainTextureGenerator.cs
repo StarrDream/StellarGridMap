@@ -286,7 +286,7 @@ namespace GridMap.Terrain
             {
                 for (int cx = 0; cx < mapW; cx++)
                 {
-                    int biomeIdx = (int)grid[cx, cy].terrainType;
+                    int biomeIdx = grid[cx, cy].biomeId;
                     if (biomeIdx < 0 || biomeIdx >= biomeTextures.Length) biomeIdx = 3;
                     var biomeTex = biomeTextures[biomeIdx];
                     Color[] biomePx = biomeTex.GetPixels();
