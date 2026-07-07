@@ -345,7 +345,9 @@ namespace GridMap.Building
                 {
                     GameObject cell = new GameObject($"Ghost_{dx}_{dy}");
                     cell.transform.SetParent(ghostParent.transform, false);
-                    cell.transform.localPosition = new Vector3(dx, 0, dy);
+                    cell.transform.localPosition = new Vector3(
+                        dx - (currentSize.x - 1) * 0.5f, 0,
+                        dy - (currentSize.y - 1) * 0.5f);
 
                     // Box visual
                     GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
