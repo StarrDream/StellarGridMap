@@ -16,7 +16,9 @@ MonoBehaviour:
   category: 1
   description: 
   size: {x: 2, y: 2}
-  buildableTerrain: 03000000
+  zoneRule: 0
+  requiredTerrain: 03000000
+  forbiddenTerrain: 00000000
   maxSlopeDiff: 1
   prefab: {fileID: 0}
   color: {r: 0.55, g: 0.78, b: 0.2, a: 1}

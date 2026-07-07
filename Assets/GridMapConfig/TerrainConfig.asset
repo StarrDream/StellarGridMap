@@ -42,3 +42,11 @@ MonoBehaviour:
   startingAreaRadius: 10
   startingAreaElevation: 0.5
   resourceDensity: 0.4
+  pathCostDeepWater: 255
+  pathCostShallowWater: 200
+  pathCostSand: 120
+  pathCostGrass: 50
+  pathCostForest: 80
+  pathCostDenseForest: 120
+  pathCostRock: 150
+  pathCostSnow: 180

@@ -231,37 +231,63 @@ namespace GridMap.Module.Editor
             btc.pixelsPerCell = EditorGUILayout.IntSlider("每格像素", btc.pixelsPerCell, 2, 16);
 
             EditorGUILayout.Space();
-            EditorGUILayout.HelpBox("可将自定义贴图拖入下方字段。拖入后将使用自定义贴图替代程序化生成。", MessageType.Info);
+            EditorGUILayout.HelpBox("可添加/删除地貌条目。每条可拖入自定义贴图或配置程序化噪声参数。", MessageType.Info);
             EditorGUILayout.Space();
 
-            if (btc.biomes != null)
+            // 列表管理
+            if (btc.biomes == null) btc.biomes = new BiomeTextureConfigSO.BiomeEntry[0];
+
+            for (int i = 0; i < btc.biomes.Length; i++)
             {
-                for (int i = 0; i < btc.biomes.Length; i++)
+                var b = btc.biomes[i];
+                if (b == null) continue;
+                EditorGUILayout.BeginVertical("box");
+
+                // 标题行 + 删除按钮
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField(b.displayName, EditorStyles.boldLabel);
+                if (GUILayout.Button("删除", GUILayout.Width(50)))
                 {
-                    var b = btc.biomes[i];
-                    EditorGUILayout.BeginVertical("box");
-                    EditorGUILayout.LabelField(b.displayName, EditorStyles.boldLabel);
-
-                    // 拖入自定义贴图
-                    var newTex = (Texture2D)EditorGUILayout.ObjectField("自定义贴图", b.customTexture, typeof(Texture2D), false);
-                    if (newTex != b.customTexture) { b.customTexture = newTex; EditorUtility.SetDirty(btc); }
-
-                    // 贴图预览
-                    if (b.customTexture != null)
-                        EditorGUILayout.LabelField("→ 使用自定义贴图");
-                    else
-                    {
-                        b.baseColor = EditorGUILayout.ColorField("基础色", b.baseColor);
-                        b.variationColor = EditorGUILayout.ColorField("变化色", b.variationColor);
-                        b.noiseScale = EditorGUILayout.Slider("噪声缩放", b.noiseScale, 0.01f, 0.2f);
-                        b.variationStrength = EditorGUILayout.Slider("变化强度", b.variationStrength, 0, 1);
-                        b.spotCount = EditorGUILayout.IntSlider("斑点数", b.spotCount, 0, 30);
-                        if (b.spotCount > 0) b.spotColor = EditorGUILayout.ColorField("斑点色", b.spotColor);
-                    }
+                    var list = new System.Collections.Generic.List<BiomeTextureConfigSO.BiomeEntry>(btc.biomes);
+                    list.RemoveAt(i);
+                    btc.biomes = list.ToArray();
+                    EditorUtility.SetDirty(btc);
+                    EditorGUILayout.EndHorizontal();
                     EditorGUILayout.EndVertical();
-                    EditorGUILayout.Space();
+                    break;
                 }
+                EditorGUILayout.EndHorizontal();
+
+                b.type = (TerrainType)EditorGUILayout.EnumPopup("地貌类型", b.type);
+                b.displayName = EditorGUILayout.TextField("名称", b.displayName);
+
+                var newTex = (Texture2D)EditorGUILayout.ObjectField("自定义贴图", b.customTexture, typeof(Texture2D), false);
+                if (newTex != b.customTexture) { b.customTexture = newTex; EditorUtility.SetDirty(btc); }
+
+                if (b.customTexture == null)
+                {
+                    b.baseColor = EditorGUILayout.ColorField("基础色", b.baseColor);
+                    b.variationColor = EditorGUILayout.ColorField("变化色", b.variationColor);
+                    b.noiseScale = EditorGUILayout.Slider("噪声缩放", b.noiseScale, 0.01f, 0.2f);
+                    b.variationStrength = EditorGUILayout.Slider("变化强度", b.variationStrength, 0, 1);
+                    b.spotCount = EditorGUILayout.IntSlider("斑点数", b.spotCount, 0, 30);
+                    if (b.spotCount > 0) b.spotColor = EditorGUILayout.ColorField("斑点色", b.spotColor);
+                }
+                else
+                    EditorGUILayout.LabelField("→ 使用自定义贴图（忽略噪声参数）");
+
+                EditorGUILayout.EndVertical();
+                EditorGUILayout.Space();
             }
+
+            if (GUILayout.Button("+ 添加地貌条目", GUILayout.Height(28)))
+            {
+                var list = new System.Collections.Generic.List<BiomeTextureConfigSO.BiomeEntry>(btc.biomes);
+                list.Add(new BiomeTextureConfigSO.BiomeEntry { type = TerrainType.Grass, displayName = "新地貌" });
+                btc.biomes = list.ToArray();
+                EditorUtility.SetDirty(btc);
+            }
+
             if (GUI.changed) EditorUtility.SetDirty(btc);
         }
 
@@ -269,13 +295,10 @@ namespace GridMap.Module.Editor
 
         private void DrawResourceTab()
         {
-            if (config?.resources == null || config.resources.Length == 0)
-            {
-                EditorGUILayout.LabelField("暂无资源，请先初始化");
-                return;
-            }
+            if (config == null) { EditorGUILayout.LabelField("请先初始化"); return; }
+            if (config.resources == null) config.resources = new ResourceNodeSO[0];
 
-            EditorGUILayout.HelpBox("可将自定义预制体拖入下方字段。拖入后将使用预制体替代程序化模型。", MessageType.Info);
+            EditorGUILayout.HelpBox("添加资源 SO 后可在下方配置全部参数。可拖入预制体替代程序化模型。", MessageType.Info);
             EditorGUILayout.Space();
 
             for (int i = 0; i < config.resources.Length; i++)
@@ -283,33 +306,84 @@ namespace GridMap.Module.Editor
                 var r = config.resources[i];
                 if (r == null) continue;
                 EditorGUILayout.BeginVertical("box");
-                EditorGUILayout.LabelField($"🌳 {r.displayName}", EditorStyles.boldLabel);
 
-                // 拖入预制体
-                var newPrefab = (GameObject)EditorGUILayout.ObjectField("预制体", r.prefab, typeof(GameObject), false);
-                if (newPrefab != r.prefab) { r.prefab = newPrefab; EditorUtility.SetDirty(r); }
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField(r.displayName, EditorStyles.boldLabel);
+                if (GUILayout.Button("删除", GUILayout.Width(50)))
+                {
+                    var list = new System.Collections.Generic.List<ResourceNodeSO>(config.resources);
+                    list.RemoveAt(i);
+                    config.resources = list.ToArray();
+                    EditorUtility.SetDirty(config);
+                    EditorGUILayout.EndHorizontal();
+                    EditorGUILayout.EndVertical();
+                    break;
+                }
+                EditorGUILayout.EndHorizontal();
 
+                r.displayName = EditorGUILayout.TextField("名称", r.displayName);
+                r.resourceType = (ResourceType)EditorGUILayout.EnumPopup("类型", r.resourceType);
+                r.prefab = (GameObject)EditorGUILayout.ObjectField("预制体", r.prefab, typeof(GameObject), false);
                 r.density = EditorGUILayout.Slider("密度", r.density, 0, 1);
                 r.primaryColor = EditorGUILayout.ColorField("主色", r.primaryColor);
+                r.secondaryColor = EditorGUILayout.ColorField("副色", r.secondaryColor);
                 r.minHeight = EditorGUILayout.FloatField("最小高度", r.minHeight);
                 r.maxHeight = EditorGUILayout.FloatField("最大高度", r.maxHeight);
+
+                // 地形条件
+                EditorGUILayout.LabelField("可分布地形", EditorStyles.boldLabel);
+                DrawTerrainTypeFlags(ref r.validTerrain);
+
                 EditorGUILayout.EndVertical();
                 EditorGUILayout.Space();
+                if (GUI.changed) EditorUtility.SetDirty(r);
             }
-            if (GUI.changed) foreach (var r in config.resources) EditorUtility.SetDirty(r);
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("+ 新建资源 SO", GUILayout.Height(28)))
+            {
+                EnsureDir(BasePath + "/Resources");
+                var so = ScriptableObject.CreateInstance<ResourceNodeSO>();
+                so.displayName = "新资源";
+                so.validTerrain = new[] { TerrainType.Grass };
+                var path = AssetDatabase.GenerateUniqueAssetPath(BasePath + "/Resources/NewResource.asset");
+                AssetDatabase.CreateAsset(so, path);
+                AssetDatabase.SaveAssets();
+                var list = new System.Collections.Generic.List<ResourceNodeSO>(config.resources);
+                list.Add(so);
+                config.resources = list.ToArray();
+                EditorUtility.SetDirty(config);
+            }
+            if (GUILayout.Button("+ 拖入已有 SO", GUILayout.Height(28)))
+            {
+                var list = new System.Collections.Generic.List<ResourceNodeSO>(config.resources);
+                list.Add(null); // 占位，用户拖入后填充
+                config.resources = list.ToArray();
+                EditorUtility.SetDirty(config);
+            }
+            EditorGUILayout.EndHorizontal();
+
+            // 显示拖入槽（对 null 占位项）
+            for (int i = 0; i < config.resources.Length; i++)
+            {
+                if (config.resources[i] != null) continue;
+                var so = (ResourceNodeSO)EditorGUILayout.ObjectField("拖入资源 SO", null, typeof(ResourceNodeSO), false);
+                if (so != null)
+                {
+                    config.resources[i] = so;
+                    EditorUtility.SetDirty(config);
+                }
+            }
         }
 
         // ════════ Tab 4: 建筑 ════════
 
         private void DrawBuildingTab()
         {
-            if (config?.buildings == null || config.buildings.Length == 0)
-            {
-                EditorGUILayout.LabelField("暂无建筑，请先初始化");
-                return;
-            }
+            if (config == null) { EditorGUILayout.LabelField("请先初始化"); return; }
+            if (config.buildings == null) config.buildings = new BuildingDataSO[0];
 
-            EditorGUILayout.HelpBox("可将自定义预制体拖入下方字段。拖入后将使用预制体替代程序化模型。", MessageType.Info);
+            EditorGUILayout.HelpBox("添加建筑 SO 后可在下方配置全部参数，包括建造区域规则。", MessageType.Info);
             EditorGUILayout.Space();
 
             for (int i = 0; i < config.buildings.Length; i++)
@@ -317,21 +391,127 @@ namespace GridMap.Module.Editor
                 var b = config.buildings[i];
                 if (b == null) continue;
                 EditorGUILayout.BeginVertical("box");
-                EditorGUILayout.LabelField($"🏠 {b.buildingName}", EditorStyles.boldLabel);
 
-                // 拖入预制体
-                var newPrefab = (GameObject)EditorGUILayout.ObjectField("预制体", b.prefab, typeof(GameObject), false);
-                if (newPrefab != b.prefab) { b.prefab = newPrefab; EditorUtility.SetDirty(b); }
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.LabelField(b.buildingName, EditorStyles.boldLabel);
+                if (GUILayout.Button("删除", GUILayout.Width(50)))
+                {
+                    var list = new System.Collections.Generic.List<BuildingDataSO>(config.buildings);
+                    list.RemoveAt(i);
+                    config.buildings = list.ToArray();
+                    EditorUtility.SetDirty(config);
+                    EditorGUILayout.EndHorizontal();
+                    EditorGUILayout.EndVertical();
+                    break;
+                }
+                EditorGUILayout.EndHorizontal();
 
+                b.buildingName = EditorGUILayout.TextField("名称", b.buildingName);
                 b.category = (BuildingCategory)EditorGUILayout.EnumPopup("分类", b.category);
                 b.size = EditorGUILayout.Vector2IntField("尺寸", b.size);
+                b.prefab = (GameObject)EditorGUILayout.ObjectField("预制体", b.prefab, typeof(GameObject), false);
                 b.height = EditorGUILayout.FloatField("高度", b.height);
                 b.color = EditorGUILayout.ColorField("颜色", b.color);
+
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("建造限制", EditorStyles.boldLabel);
                 b.maxSlopeDiff = EditorGUILayout.Slider("最大落差", b.maxSlopeDiff, 0, 5);
+
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("建造区域规则", EditorStyles.boldLabel);
+                b.zoneRule = (BuildZoneRule)EditorGUILayout.EnumPopup("规则类型", b.zoneRule);
+
+                switch (b.zoneRule)
+                {
+                    case BuildZoneRule.AnyOf:
+                    case BuildZoneRule.AllOf:
+                        EditorGUILayout.LabelField("需要地形:", EditorStyles.miniLabel);
+                        DrawTerrainTypeFlags(ref b.requiredTerrain);
+                        break;
+                    case BuildZoneRule.NotIn:
+                        EditorGUILayout.LabelField("禁止地形:", EditorStyles.miniLabel);
+                        DrawTerrainTypeFlags(ref b.forbiddenTerrain);
+                        break;
+                    case BuildZoneRule.RequireWater:
+                        EditorGUILayout.HelpBox("建筑必须放置在水中（深水/浅水）。", MessageType.Info);
+                        break;
+                    case BuildZoneRule.AdjacentWater:
+                        EditorGUILayout.HelpBox("建筑必须相邻水域（至少一个相邻格子是水）。", MessageType.Info);
+                        // 仍然需要指定自身可建的地形
+                        EditorGUILayout.LabelField("自身可建地形:", EditorStyles.miniLabel);
+                        DrawTerrainTypeFlags(ref b.requiredTerrain);
+                        break;
+                }
+
                 EditorGUILayout.EndVertical();
                 EditorGUILayout.Space();
+                if (GUI.changed) EditorUtility.SetDirty(b);
             }
-            if (GUI.changed) foreach (var b in config.buildings) EditorUtility.SetDirty(b);
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("+ 新建建筑 SO", GUILayout.Height(28)))
+            {
+                EnsureDir(BasePath + "/Buildings");
+                var so = ScriptableObject.CreateInstance<BuildingDataSO>();
+                so.buildingName = "新建筑";
+                so.requiredTerrain = new[] { TerrainType.Grass };
+                var path = AssetDatabase.GenerateUniqueAssetPath(BasePath + "/Buildings/NewBuilding.asset");
+                AssetDatabase.CreateAsset(so, path);
+                AssetDatabase.SaveAssets();
+                var list = new System.Collections.Generic.List<BuildingDataSO>(config.buildings);
+                list.Add(so);
+                config.buildings = list.ToArray();
+                EditorUtility.SetDirty(config);
+            }
+            if (GUILayout.Button("+ 拖入已有 SO", GUILayout.Height(28)))
+            {
+                var list = new System.Collections.Generic.List<BuildingDataSO>(config.buildings);
+                list.Add(null);
+                config.buildings = list.ToArray();
+                EditorUtility.SetDirty(config);
+            }
+            EditorGUILayout.EndHorizontal();
+
+            for (int i = 0; i < config.buildings.Length; i++)
+            {
+                if (config.buildings[i] != null) continue;
+                var so = (BuildingDataSO)EditorGUILayout.ObjectField("拖入建筑 SO", null, typeof(BuildingDataSO), false);
+                if (so != null)
+                {
+                    config.buildings[i] = so;
+                    EditorUtility.SetDirty(config);
+                }
+            }
+        }
+
+        // ─── 地形类型多选器 ───
+
+        private static readonly string[] TerrainTypeNames = { "深水", "浅水", "沙地", "草地", "森林", "密林", "岩石", "雪地" };
+
+        private void DrawTerrainTypeFlags(ref TerrainType[] current)
+        {
+            if (current == null) current = new TerrainType[0];
+            var currentSet = new System.Collections.Generic.HashSet<TerrainType>(current);
+
+            EditorGUILayout.BeginHorizontal();
+            for (int i = 0; i < 8; i++)
+            {
+                var type = (TerrainType)i;
+                bool on = currentSet.Contains(type);
+                bool newVal = GUILayout.Toggle(on, TerrainTypeNames[i], "Button", GUILayout.Height(24));
+                if (newVal != on)
+                {
+                    if (newVal) currentSet.Add(type);
+                    else currentSet.Remove(type);
+                }
+            }
+            EditorGUILayout.EndHorizontal();
+
+            var list = new System.Collections.Generic.List<TerrainType>();
+            for (int i = 0; i < 8; i++)
+                if (currentSet.Contains((TerrainType)i))
+                    list.Add((TerrainType)i);
+            current = list.ToArray();
         }
 
         // ════════ Tab 5: 数据 ════════
