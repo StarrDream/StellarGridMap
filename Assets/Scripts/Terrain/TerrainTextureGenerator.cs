@@ -3,184 +3,272 @@ using UnityEngine;
 namespace GridMap.Terrain
 {
     /// <summary>
-    /// Generates procedural seamless tileable textures for each biome type.
-    /// Each texture has multi-layer noise for natural surface variation.
+    /// Generates high-quality procedural terrain textures with multi-octave noise,
+    /// detail layers, and natural color variation per biome.
     /// </summary>
     public static class TerrainTextureGenerator
     {
-        private const int TexSize = 128;
+        private const int TexSize = 256;
 
-        /// <summary>Generate all 8 biome textures as a single atlas (8 tiles in a row).</summary>
         public static Texture2D[] GenerateBiomeTextures(int seed)
         {
             var rng = new System.Random(seed);
             Texture2D[] textures = new Texture2D[8];
-
-            textures[0] = GenerateWaterTexture(rng, deep: true);
-            textures[1] = GenerateWaterTexture(rng, deep: false);
-            textures[2] = GenerateSandTexture(rng);
-            textures[3] = GenerateGrassTexture(rng);
-            textures[4] = GenerateForestFloorTexture(rng);
-            textures[5] = GenerateDenseForestFloorTexture(rng);
-            textures[6] = GenerateRockTexture(rng);
-            textures[7] = GenerateSnowTexture(rng);
-
+            textures[0] = GenerateWater(rng, true);
+            textures[1] = GenerateWater(rng, false);
+            textures[2] = GenerateSand(rng);
+            textures[3] = GenerateGrass(rng);
+            textures[4] = GenerateForest(rng);
+            textures[5] = GenerateDenseForest(rng);
+            textures[6] = GenerateRock(rng);
+            textures[7] = GenerateSnow(rng);
             return textures;
         }
 
-        // ─── Seamless noise helpers ───
-
-        private static float SeamlessNoise(float x, float y, int size)
+        private static Texture2D CreateTex()
         {
-            // Wrap coordinates for seamless tiling
-            float nx = x / size * Mathf.PI * 2f;
-            float ny = y / size * Mathf.PI * 2f;
-            return (Mathf.PerlinNoise(Mathf.Cos(nx) * 0.5f + 0.5f, Mathf.Cos(ny) * 0.5f + 0.5f)
-                  + Mathf.PerlinNoise(Mathf.Sin(nx) * 0.5f + 0.5f, Mathf.Sin(ny) * 0.5f + 0.5f)) * 0.5f;
-        }
-
-        private static Texture2D CreateTex(int size)
-        {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var tex = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
             tex.wrapMode = TextureWrapMode.Repeat;
             return tex;
         }
 
-        private static void FillNoise(Texture2D tex, System.Random rng,
-            Color baseColor, Color variationColor, float noiseScale, float variationStrength)
+        // Seamless Perlin noise sampling
+        private static float SNoise(float x, float y, float scale)
         {
-            int size = tex.width;
-            float offsetX = (float)rng.NextDouble() * 1000;
-            float offsetY = (float)rng.NextDouble() * 1000;
-            Color[] pixels = new Color[size * size];
+            float nx = x * scale;
+            float ny = y * scale;
+            float r = TexSize * scale;
+            float a = Mathf.PerlinNoise(nx, ny);
+            float b = Mathf.PerlinNoise(nx + r, ny);
+            float c = Mathf.PerlinNoise(nx, ny + r);
+            float d = Mathf.PerlinNoise(nx + r, ny + r);
+            float wx = Mathf.Repeat(x * scale, r) / r;
+            float wy = Mathf.Repeat(y * scale, r) / r;
+            float sx = wx * wx * (3 - 2 * wx);
+            float sy = wy * wy * (3 - 2 * wy);
+            return Mathf.Lerp(Mathf.Lerp(a, b, sx), Mathf.Lerp(c, d, sx), sy);
+        }
 
-            for (int y = 0; y < size; y++)
+        // Multi-octave noise
+        private static float FBM(float x, float y, float baseScale, int octaves, float persistence)
+        {
+            float total = 0, amp = 1, freq = 1, max = 0;
+            for (int i = 0; i < octaves; i++)
             {
-                for (int x = 0; x < size; x++)
-                {
-                    float n1 = SeamlessNoise(x * noiseScale + offsetX, y * noiseScale + offsetY, size);
-                    float n2 = SeamlessNoise(x * noiseScale * 3f + offsetX, y * noiseScale * 3f + offsetY, size) * 0.3f;
-                    float n = Mathf.Clamp01(n1 + n2);
-
-                    Color c = Color.Lerp(baseColor, variationColor, n * variationStrength);
-                    pixels[y * size + x] = c;
-                }
+                total += SNoise(x, y, baseScale * freq) * amp;
+                max += amp;
+                amp *= persistence;
+                freq *= 2;
             }
-            tex.SetPixels(pixels);
-            tex.Apply();
+            return total / max;
         }
 
-        // ─── Biome-specific texture generators ───
+        private static Color MulC(Color c, float m) => new Color(c.r * m, c.g * m, c.b * m, c.a);
 
-        private static Texture2D GenerateGrassTexture(System.Random rng)
+        // ─── Grass ───
+        private static Texture2D GenerateGrass(System.Random rng)
         {
-            var tex = CreateTex(TexSize);
-            FillNoise(tex, rng,
-                new Color(0.32f, 0.55f, 0.20f),  // base green
-                new Color(0.45f, 0.68f, 0.30f),  // lighter grass highlight
-                0.08f, 0.45f);
-            // Add small dark patches for dirt
-            AddSpots(tex, rng, new Color(0.28f, 0.38f, 0.15f), 15, 0.15f, 0.3f);
-            return tex;
-        }
-
-        private static Texture2D GenerateForestFloorTexture(System.Random rng)
-        {
-            var tex = CreateTex(TexSize);
-            FillNoise(tex, rng,
-                new Color(0.20f, 0.40f, 0.16f),  // darker forest floor
-                new Color(0.28f, 0.48f, 0.20f),
-                0.06f, 0.4f);
-            AddSpots(tex, rng, new Color(0.15f, 0.30f, 0.12f), 20, 0.1f, 0.35f);
-            return tex;
-        }
-
-        private static Texture2D GenerateDenseForestFloorTexture(System.Random rng)
-        {
-            var tex = CreateTex(TexSize);
-            FillNoise(tex, rng,
-                new Color(0.12f, 0.28f, 0.10f),
-                new Color(0.18f, 0.38f, 0.14f),
-                0.05f, 0.5f);
-            AddSpots(tex, rng, new Color(0.08f, 0.20f, 0.08f), 25, 0.08f, 0.4f);
-            return tex;
-        }
-
-        private static Texture2D GenerateSandTexture(System.Random rng)
-        {
-            var tex = CreateTex(TexSize);
-            FillNoise(tex, rng,
-                new Color(0.78f, 0.72f, 0.50f),
-                new Color(0.88f, 0.82f, 0.60f),
-                0.10f, 0.3f);
-            return tex;
-        }
-
-        private static Texture2D GenerateRockTexture(System.Random rng)
-        {
-            var tex = CreateTex(TexSize);
-            FillNoise(tex, rng,
-                new Color(0.40f, 0.36f, 0.30f),
-                new Color(0.52f, 0.48f, 0.42f),
-                0.07f, 0.5f);
-            // Cracks
-            AddSpots(tex, rng, new Color(0.28f, 0.24f, 0.20f), 10, 0.2f, 0.4f);
-            return tex;
-        }
-
-        private static Texture2D GenerateSnowTexture(System.Random rng)
-        {
-            var tex = CreateTex(TexSize);
-            FillNoise(tex, rng,
-                new Color(0.88f, 0.90f, 0.94f),
-                new Color(0.98f, 0.99f, 1.0f),
-                0.05f, 0.25f);
-            return tex;
-        }
-
-        private static Texture2D GenerateWaterTexture(System.Random rng, bool deep)
-        {
-            var tex = CreateTex(TexSize);
-            Color baseC = deep ? new Color(0.06f, 0.14f, 0.35f) : new Color(0.16f, 0.34f, 0.58f);
-            Color varC = deep ? new Color(0.10f, 0.22f, 0.48f) : new Color(0.24f, 0.44f, 0.70f);
-            FillNoise(tex, rng, baseC, varC, 0.04f, 0.35f);
-            return tex;
-        }
-
-        private static void AddSpots(Texture2D tex, System.Random rng,
-            Color spotColor, int count, float minRadius, float maxRadius)
-        {
-            int size = tex.width;
-            Color[] pixels = tex.GetPixels();
-
-            for (int i = 0; i < count; i++)
+            var tex = CreateTex();
+            Color[] px = new Color[TexSize * TexSize];
+            float ox = (float)rng.NextDouble() * 1000;
+            float oy = (float)rng.NextDouble() * 1000;
+            for (int y = 0; y < TexSize; y++)
             {
-                int cx = rng.Next(size);
-                int cy = rng.Next(size);
-                float radius = (float)(rng.NextDouble() * (maxRadius - minRadius) + minRadius) * size;
-                float r2 = radius * radius;
-
-                int range = Mathf.CeilToInt(radius);
-                for (int dy = -range; dy <= range; dy++)
+                for (int x = 0; x < TexSize; x++)
                 {
-                    for (int dx = -range; dx <= range; dx++)
+                    float n = FBM(x + ox, y + oy, 0.05f, 4, 0.5f);
+                    float detail = SNoise(x + ox, y + oy, 0.3f) * 0.15f;
+                    float t = Mathf.Clamp01(n + detail);
+                    // Blend between dark green and bright green
+                    Color dark = new Color(0.22f, 0.42f, 0.12f);
+                    Color bright = new Color(0.42f, 0.62f, 0.24f);
+                    Color c = Color.Lerp(dark, bright, t);
+                    // Add occasional dry/dirt patches
+                    float patch = FBM(x + ox + 500, y + oy + 500, 0.02f, 2, 0.5f);
+                    if (patch > 0.7f)
                     {
-                        float d2 = dx * dx + dy * dy;
-                        if (d2 > r2) continue;
-                        float blend = 1f - d2 / r2;
-                        int px = (cx + dx + size) % size;
-                        int py = (cy + dy + size) % size;
-                        int idx = py * size + px;
-                        pixels[idx] = Color.Lerp(pixels[idx], spotColor, blend * 0.5f);
+                        Color dirt = new Color(0.38f, 0.30f, 0.18f);
+                        c = Color.Lerp(c, dirt, (patch - 0.7f) * 2f);
                     }
+                    px[y * TexSize + x] = c;
                 }
             }
-            tex.SetPixels(pixels);
+            tex.SetPixels(px);
             tex.Apply();
+            return tex;
         }
 
-        /// <summary>Build a single large terrain splat texture from biome tiles + cell data.</summary>
+        // ─── Forest floor ───
+        private static Texture2D GenerateForest(System.Random rng)
+        {
+            var tex = CreateTex();
+            Color[] px = new Color[TexSize * TexSize];
+            float ox = (float)rng.NextDouble() * 1000;
+            float oy = (float)rng.NextDouble() * 1000;
+            for (int y = 0; y < TexSize; y++)
+            {
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float n = FBM(x + ox, y + oy, 0.04f, 4, 0.5f);
+                    float detail = SNoise(x + ox, y + oy, 0.25f) * 0.1f;
+                    float t = n + detail;
+                    Color dark = new Color(0.14f, 0.32f, 0.10f);
+                    Color mid = new Color(0.22f, 0.42f, 0.16f);
+                    Color c = Color.Lerp(dark, mid, t);
+                    // Leaf litter patches
+                    float litter = SNoise(x + ox + 200, y + oy + 200, 0.08f);
+                    if (litter > 0.6f)
+                        c = Color.Lerp(c, new Color(0.30f, 0.28f, 0.12f), (litter - 0.6f) * 1.5f);
+                    px[y * TexSize + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        // ─── Dense forest floor ───
+        private static Texture2D GenerateDenseForest(System.Random rng)
+        {
+            var tex = CreateTex();
+            Color[] px = new Color[TexSize * TexSize];
+            float ox = (float)rng.NextDouble() * 1000;
+            float oy = (float)rng.NextDouble() * 1000;
+            for (int y = 0; y < TexSize; y++)
+            {
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float n = FBM(x + ox, y + oy, 0.03f, 5, 0.5f);
+                    Color dark = new Color(0.08f, 0.20f, 0.06f);
+                    Color mid = new Color(0.14f, 0.30f, 0.10f);
+                    Color c = Color.Lerp(dark, mid, n);
+                    px[y * TexSize + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        // ─── Sand ───
+        private static Texture2D GenerateSand(System.Random rng)
+        {
+            var tex = CreateTex();
+            Color[] px = new Color[TexSize * TexSize];
+            float ox = (float)rng.NextDouble() * 1000;
+            float oy = (float)rng.NextDouble() * 1000;
+            for (int y = 0; y < TexSize; y++)
+            {
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float n = FBM(x + ox, y + oy, 0.06f, 3, 0.4f);
+                    float ripple = SNoise(x + ox, y + oy, 0.4f) * 0.1f;
+                    float t = Mathf.Clamp01(n + ripple);
+                    Color dark = new Color(0.68f, 0.60f, 0.38f);
+                    Color bright = new Color(0.88f, 0.80f, 0.55f);
+                    Color c = Color.Lerp(dark, bright, t);
+                    px[y * TexSize + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        // ─── Rock ───
+        private static Texture2D GenerateRock(System.Random rng)
+        {
+            var tex = CreateTex();
+            Color[] px = new Color[TexSize * TexSize];
+            float ox = (float)rng.NextDouble() * 1000;
+            float oy = (float)rng.NextDouble() * 1000;
+            for (int y = 0; y < TexSize; y++)
+            {
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float n = FBM(x + ox, y + oy, 0.04f, 5, 0.55f);
+                    float detail = SNoise(x + ox, y + oy, 0.2f) * 0.15f;
+                    float t = Mathf.Clamp01(n + detail);
+                    Color dark = new Color(0.32f, 0.28f, 0.22f);
+                    Color mid = new Color(0.46f, 0.42f, 0.36f);
+                    Color bright = new Color(0.58f, 0.54f, 0.48f);
+                    Color c;
+                    if (t < 0.5f)
+                        c = Color.Lerp(dark, mid, t * 2f);
+                    else
+                        c = Color.Lerp(mid, bright, (t - 0.5f) * 2f);
+                    // Add dark crack lines
+                    float crack = Mathf.Abs(SNoise(x + ox + 800, y + oy + 800, 0.015f) - 0.5f);
+                    if (crack < 0.03f)
+                        c = MulC(c, 0.6f);
+                    px[y * TexSize + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        // ─── Snow ───
+        private static Texture2D GenerateSnow(System.Random rng)
+        {
+            var tex = CreateTex();
+            Color[] px = new Color[TexSize * TexSize];
+            float ox = (float)rng.NextDouble() * 1000;
+            float oy = (float)rng.NextDouble() * 1000;
+            for (int y = 0; y < TexSize; y++)
+            {
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float n = FBM(x + ox, y + oy, 0.03f, 3, 0.4f);
+                    float t = Mathf.Clamp01(n);
+                    Color base_ = new Color(0.86f, 0.88f, 0.92f);
+                    Color bright = new Color(0.98f, 0.99f, 1.0f);
+                    Color c = Color.Lerp(base_, bright, t);
+                    px[y * TexSize + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        // ─── Water ───
+        private static Texture2D GenerateWater(System.Random rng, bool deep)
+        {
+            var tex = CreateTex();
+            Color[] px = new Color[TexSize * TexSize];
+            float ox = (float)rng.NextDouble() * 1000;
+            float oy = (float)rng.NextDouble() * 1000;
+            Color dark, bright;
+            if (deep)
+            {
+                dark = new Color(0.04f, 0.10f, 0.28f);
+                bright = new Color(0.08f, 0.18f, 0.42f);
+            }
+            else
+            {
+                dark = new Color(0.12f, 0.28f, 0.50f);
+                bright = new Color(0.22f, 0.42f, 0.68f);
+            }
+            for (int y = 0; y < TexSize; y++)
+            {
+                for (int x = 0; x < TexSize; x++)
+                {
+                    float n = FBM(x + ox, y + oy, 0.02f, 3, 0.4f);
+                    float ripple = SNoise(x + ox, y + oy, 0.15f) * 0.1f;
+                    float t = Mathf.Clamp01(n + ripple);
+                    px[y * TexSize + x] = Color.Lerp(dark, bright, t);
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply();
+            return tex;
+        }
+
+        // ─── Splat map builder ───
+
         public static Texture2D BuildSplatTexture(
             TerrainCell[,] grid, int mapW, int mapH,
             Texture2D[] biomeTextures, int pixelsPerCell, bool showGrid)
@@ -192,7 +280,7 @@ namespace GridMap.Terrain
             tex.wrapMode = TextureWrapMode.Clamp;
 
             Color[] pixels = new Color[texW * texH];
-            int tileSize = biomeTextures[0].width;
+            int tileW = biomeTextures[0].width;
 
             for (int cy = 0; cy < mapH; cy++)
             {
@@ -201,21 +289,17 @@ namespace GridMap.Terrain
                     int biomeIdx = (int)grid[cx, cy].terrainType;
                     if (biomeIdx < 0 || biomeIdx >= biomeTextures.Length) biomeIdx = 3;
                     var biomeTex = biomeTextures[biomeIdx];
+                    Color[] biomePx = biomeTex.GetPixels();
 
                     for (int py = 0; py < pixelsPerCell; py++)
                     {
                         for (int px = 0; px < pixelsPerCell; px++)
                         {
-                            // Sample from biome texture with tiling
-                            float u = (float)px / pixelsPerCell * tileSize;
-                            float v = (float)py / pixelsPerCell * tileSize;
-                            Color c = biomeTex.GetPixelBilinear(u / tileSize, v / tileSize);
-
-                            // Grid lines
-                            if (showGrid && (px == 0 || py == 0))
-                            {
-                                c = Color.Lerp(c, new Color(0.1f, 0.1f, 0.1f, 1f), 0.35f);
-                            }
+                            float u = (float)px / pixelsPerCell * tileW;
+                            float v = (float)py / pixelsPerCell * tileW;
+                            int sx = Mathf.RoundToInt(u) % tileW;
+                            int sy = Mathf.RoundToInt(v) % tileW;
+                            Color c = biomePx[sy * tileW + sx];
 
                             int dstX = cx * pixelsPerCell + px;
                             int dstY = cy * pixelsPerCell + py;
@@ -225,49 +309,34 @@ namespace GridMap.Terrain
                 }
             }
 
-            // Bilinear blend between adjacent cells for smooth transitions
-            // (simple 1-pass blur on cell boundaries)
+            // Smooth blend at cell boundaries
             if (pixelsPerCell >= 4)
             {
-                var blended = new Color[texW * texH];
-                for (int y = 0; y < texH; y++)
-                {
-                    for (int x = 0; x < texW; x++)
-                    {
-                        blended[y * texW + x] = pixels[y * texW + x];
-                    }
-                }
-                // Blend only at cell boundaries
+                var blended = (Color[])pixels.Clone();
                 for (int cy = 0; cy < mapH; cy++)
                 {
                     for (int cx = 0; cx < mapW; cx++)
                     {
-                        // Right boundary
                         if (cx < mapW - 1)
                         {
                             int bx = cx * pixelsPerCell + pixelsPerCell - 1;
                             for (int py = 0; py < pixelsPerCell; py++)
                             {
                                 int by = cy * pixelsPerCell + py;
-                                int idx = by * texW + bx;
-                                int idxR = by * texW + bx + 1;
-                                Color avg = (pixels[idx] + pixels[idxR]) * 0.5f;
-                                blended[idx] = avg;
-                                blended[idxR] = avg;
+                                int i = by * texW + bx, ir = by * texW + bx + 1;
+                                Color avg = (pixels[i] + pixels[ir]) * 0.5f;
+                                blended[i] = avg; blended[ir] = avg;
                             }
                         }
-                        // Bottom boundary
                         if (cy < mapH - 1)
                         {
                             int by = cy * pixelsPerCell + pixelsPerCell - 1;
                             for (int px = 0; px < pixelsPerCell; px++)
                             {
                                 int bx = cx * pixelsPerCell + px;
-                                int idx = by * texW + bx;
-                                int idxD = (by + 1) * texW + bx;
-                                Color avg = (pixels[idx] + pixels[idxD]) * 0.5f;
-                                blended[idx] = avg;
-                                blended[idxD] = avg;
+                                int i = by * texW + bx, id = (by + 1) * texW + bx;
+                                Color avg = (pixels[i] + pixels[id]) * 0.5f;
+                                blended[i] = avg; blended[id] = avg;
                             }
                         }
                     }
