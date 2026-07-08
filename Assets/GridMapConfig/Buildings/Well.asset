@@ -16,8 +16,8 @@ MonoBehaviour:
   categoryId: 5
   description: 
   size: {x: 1, y: 1}
-  zoneRule: 0
-  requiredBiomes: 020000000300000004000000
+  zoneRule: 4
+  requiredBiomes: 030000000700000008000000
   forbiddenBiomes: 01000000
   maxSlopeDiff: 1
   prefab: {fileID: 7562341040456957987, guid: 4182e344b664543468568fb8ed492c95, type: 3}
