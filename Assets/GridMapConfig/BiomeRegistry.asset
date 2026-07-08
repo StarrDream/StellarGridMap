@@ -23,7 +23,7 @@ MonoBehaviour:
     minMoisture: 0
     maxMoisture: 1
     priority: 100
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: b11d2483cf62fa94292b7c0a04e65905, type: 3}
     variationColor: {r: 0.23200001, g: 0.28, b: 0.424, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -39,7 +39,7 @@ MonoBehaviour:
     minMoisture: 0
     maxMoisture: 1
     priority: 90
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: eb09a4e3bbafec54bbf314b7e16262ac, type: 3}
     variationColor: {r: 0.296, g: 0.424, b: 0.6, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -55,7 +55,7 @@ MonoBehaviour:
     minMoisture: 0
     maxMoisture: 1
     priority: 80
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: 67ea09a6ef183a0408a3d36e73fe0faf, type: 3}
     variationColor: {r: 0.744, g: 0.68, b: 0.504, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -71,7 +71,7 @@ MonoBehaviour:
     minMoisture: 0
     maxMoisture: 1
     priority: 70
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: c5cd10abe345e6b4cacfc0f1eb874642, type: 3}
     variationColor: {r: 0.888, g: 0.904, b: 0.936, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -87,7 +87,7 @@ MonoBehaviour:
     minMoisture: 0
     maxMoisture: 1
     priority: 60
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: 8a2c9e246d46587428b168845ad8e51f, type: 3}
     variationColor: {r: 0.456, g: 0.424, b: 0.376, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -103,7 +103,7 @@ MonoBehaviour:
     minMoisture: 0.65
     maxMoisture: 1
     priority: 50
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: eba91051802b3584ba1e43093eabcd4c, type: 3}
     variationColor: {r: 0.264, g: 0.36, b: 0.248, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -119,7 +119,7 @@ MonoBehaviour:
     minMoisture: 0.45
     maxMoisture: 0.65
     priority: 40
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: 32c8dfd384f6a8e4f9435975abc9f998, type: 3}
     variationColor: {r: 0.312, g: 0.456, b: 0.28, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -135,7 +135,7 @@ MonoBehaviour:
     minMoisture: 0
     maxMoisture: 0.45
     priority: 10
-    customTexture: {fileID: 0}
+    customTexture: {fileID: 2800000, guid: b94c5578016acc2479bb13a088768ec0, type: 3}
     variationColor: {r: 0.376, g: 0.536, b: 0.296, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4

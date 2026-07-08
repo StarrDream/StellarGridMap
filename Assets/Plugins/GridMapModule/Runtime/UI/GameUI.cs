@@ -80,7 +80,8 @@ namespace GridMap.UI
 
         private void OnGUI()
         {
-            InitStyles();
+            if (!stylesReady) InitStyles();
+            if (buildingSystem == null && terrainEditor == null && terrainGenerator == null) return;
 
             if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Tab)
             {
@@ -138,9 +139,12 @@ namespace GridMap.UI
             GUILayout.EndScrollView();
 
             GUILayout.Space(4);
-            bool gridOn = terrainMesh.showGrid;
-            bool newGrid = GUILayout.Toggle(gridOn, " 显示网格线", toggleStyle);
-            if (newGrid != gridOn) terrainMesh.ToggleGrid();
+            if (terrainMesh != null)
+            {
+                bool gridOn = terrainMesh.showGrid;
+                bool newGrid = GUILayout.Toggle(gridOn, " 显示网格线", toggleStyle);
+                if (newGrid != gridOn) terrainMesh.ToggleGrid();
+            }
             GUILayout.Label("Tab: 切换  |  R: 旋转", smallLabel);
 
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
