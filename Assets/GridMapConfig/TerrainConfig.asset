@@ -24,12 +24,6 @@ MonoBehaviour:
   moistureOctaves: 3
   moisturePersistence: 0.5
   moistureLacunarity: 2
-  seaLevel: 0.22
-  beachLevel: 0.27
-  mountainLevel: 0.78
-  snowLevel: 0.9
-  forestMoistureThreshold: 0.45
-  denseForestMoistureThreshold: 0.65
   waterBias: 0
   mountainBias: 0
   flatnessBias: 0
@@ -37,16 +31,9 @@ MonoBehaviour:
   useFalloff: 1
   falloffStrength: 2.5
   falloffStart: 0.35
+  seaLevel: 0.22
   riverCount: 2
   riverWidth: 1
   startingAreaRadius: 10
   startingAreaElevation: 0.5
   resourceDensity: 0.4
-  pathCostDeepWater: 255
-  pathCostShallowWater: 200
-  pathCostSand: 120
-  pathCostGrass: 50
-  pathCostForest: 80
-  pathCostDenseForest: 120
-  pathCostRock: 150
-  pathCostSnow: 180

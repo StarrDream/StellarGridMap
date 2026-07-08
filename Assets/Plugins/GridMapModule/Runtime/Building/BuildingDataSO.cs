@@ -7,11 +7,11 @@ namespace GridMap.Building
     /// <summary>建造区域判定规则</summary>
     public enum BuildZoneRule
     {
-        AnyOf,
-        AllOf,
-        NotIn,
-        RequireWater,
-        AdjacentWater,
+        任一匹配,      // 地形在 requiredBiomes 中即可
+        全部匹配,      // 足迹内所有格子都必须是 requiredBiomes 中的类型
+        排除地貌,      // 地形不在 forbiddenBiomes 中即可
+        必须水域,      // 必须在水域中
+        必须邻水,      // 必须相邻水域
     }
 
     [CreateAssetMenu(fileName = "BuildingData", menuName = "GridMap/Building Data")]
@@ -27,7 +27,7 @@ namespace GridMap.Building
         public Vector2Int size = new Vector2Int(1, 1);
 
         [Header("建造区域规则")]
-        public BuildZoneRule zoneRule = BuildZoneRule.AnyOf;
+        public BuildZoneRule zoneRule = BuildZoneRule.任一匹配;
         [Tooltip("需要的地貌 ID 列表")]
         public int[] requiredBiomes = { 3 };
         [Tooltip("禁止的地貌 ID 列表")]

@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Woodcutter
   m_EditorClassIdentifier: 
   buildingName: Woodcutter
-  category: 2
+  categoryId: 3
   description: 
   size: {x: 1, y: 1}
   zoneRule: 0

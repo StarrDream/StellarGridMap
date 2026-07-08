@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: Barn
   m_EditorClassIdentifier: 
   buildingName: Barn
-  category: 3
+  categoryId: 4
   description: 
   size: {x: 2, y: 3}
   zoneRule: 0

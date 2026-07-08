@@ -83,8 +83,9 @@ namespace GridMap.Module.Editor
             if (config != null)
             {
                 EditorGUILayout.LabelField("状态", EditorStyles.boldLabel);
-                EditorGUILayout.LabelField($"地形: {(config.terrainConfig ? "✅" : "❌")}");
-                EditorGUILayout.LabelField($"贴图: {(config.biomeTextureConfig ? "✅" : "❌")}");
+                EditorGUILayout.LabelField($"地貌注册表: {(config.biomeRegistry ? "✅" : "❌")}");
+                EditorGUILayout.LabelField($"地貌数量: {config.biomeRegistry?.biomes.Count ?? 0}");
+                EditorGUILayout.LabelField($"地形配置: {(config.terrainConfig ? "✅" : "❌")}");
                 EditorGUILayout.LabelField($"建筑: {config.buildings?.Length ?? 0}");
                 EditorGUILayout.LabelField($"资源: {config.resources?.Length ?? 0}");
             }
@@ -280,6 +281,15 @@ namespace GridMap.Module.Editor
                 b.color = EditorGUILayout.ColorField("标识色", b.color);
                 b.isWater = EditorGUILayout.Toggle("是否水域", b.isWater);
                 b.pathCost = EditorGUILayout.IntSlider("寻路成本", b.pathCost, 0, 255);
+
+                // 地貌判定阈值
+                EditorGUILayout.Space();
+                EditorGUILayout.LabelField("地貌判定阈值", EditorStyles.boldLabel);
+                b.minElevation = EditorGUILayout.Slider("最低高度", b.minElevation, 0, 1);
+                b.maxElevation = EditorGUILayout.Slider("最高高度", b.maxElevation, 0, 1);
+                b.minMoisture = EditorGUILayout.Slider("最低湿度", b.minMoisture, 0, 1);
+                b.maxMoisture = EditorGUILayout.Slider("最高湿度", b.maxMoisture, 0, 1);
+                b.priority = EditorGUILayout.IntField("优先级", b.priority);
 
                 // 贴图参数
                 EditorGUILayout.Space();
@@ -492,19 +502,19 @@ namespace GridMap.Module.Editor
 
                 switch (b.zoneRule)
                 {
-                    case BuildZoneRule.AnyOf:
-                    case BuildZoneRule.AllOf:
+                    case BuildZoneRule.任一匹配:
+                    case BuildZoneRule.全部匹配:
                         EditorGUILayout.LabelField("需要地貌:", EditorStyles.miniLabel);
                         DrawBiomeSelector(ref b.requiredBiomes);
                         break;
-                    case BuildZoneRule.NotIn:
+                    case BuildZoneRule.排除地貌:
                         EditorGUILayout.LabelField("禁止地貌:", EditorStyles.miniLabel);
                         DrawBiomeSelector(ref b.forbiddenBiomes);
                         break;
-                    case BuildZoneRule.RequireWater:
+                    case BuildZoneRule.必须水域:
                         EditorGUILayout.HelpBox("建筑必须放置在水中。", MessageType.Info);
                         break;
-                    case BuildZoneRule.AdjacentWater:
+                    case BuildZoneRule.必须邻水:
                         EditorGUILayout.HelpBox("建筑必须相邻水域。", MessageType.Info);
                         EditorGUILayout.LabelField("自身可建地貌:", EditorStyles.miniLabel);
                         DrawBiomeSelector(ref b.requiredBiomes);

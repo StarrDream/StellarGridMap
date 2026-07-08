@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3461dc67b179c594f91aa55949d3141b, type: 3}
   m_Name: Stone
   m_EditorClassIdentifier: 
-  resourceType: 1
+  typeId: 2
   displayName: "\u77F3\u5934"
-  validBiomes: 060000000300000004000000
+  validBiomes: 030000000400000006000000
   density: 0.04
   minClusterSize: 1
   maxClusterSize: 5

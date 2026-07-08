@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: GridMapConfig
   m_EditorClassIdentifier: 
   biomeRegistry: {fileID: 11400000, guid: 5a7beddd375b7124daac6848fff4ae80, type: 2}
+  resourceTypeRegistry: {fileID: 0}
+  buildingCategoryRegistry: {fileID: 0}
   terrainConfig: {fileID: 11400000, guid: e3be2292bba23544b9e2474ac35f5096, type: 2}
   biomeTextureConfig: {fileID: 11400000, guid: dfe6794dd008ffc4d9f2172d1ae63154, type: 2}
   buildings:

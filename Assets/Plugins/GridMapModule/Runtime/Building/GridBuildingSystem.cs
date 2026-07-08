@@ -163,22 +163,22 @@ namespace GridMap.Building
                         // 检查建造区域规则
                         switch (currentBuilding.zoneRule)
                         {
-                            case BuildZoneRule.AnyOf:
+                            case BuildZoneRule.任一匹配:
                                 if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes))
                                     return false;
                                 break;
 
-                            case BuildZoneRule.NotIn:
+                            case BuildZoneRule.排除地貌:
                                 if (BiomeRegistrySO.Contains(cellBiome, currentBuilding.forbiddenBiomes))
                                     return false;
                                 break;
 
-                            case BuildZoneRule.RequireWater:
+                            case BuildZoneRule.必须水域:
                                 if (!terrainGenerator.IsWater(cell.x, cell.y))
                                     return false;
                                 break;
 
-                            case BuildZoneRule.AdjacentWater:
+                            case BuildZoneRule.必须邻水:
                                 bool hasAdjacentWater = false;
                                 for (int ax = -1; ax <= 1 && !hasAdjacentWater; ax++)
                                     for (int ay = -1; ay <= 1 && !hasAdjacentWater; ay++)
@@ -190,7 +190,7 @@ namespace GridMap.Building
                                 if (!hasAdjacentWater) return false;
                                 break;
 
-                            case BuildZoneRule.AllOf:
+                            case BuildZoneRule.全部匹配:
                                 if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes))
                                     return false;
                                 break;
