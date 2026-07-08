@@ -1113,7 +1113,24 @@ namespace GridMap.Module.Editor
             var bs = FindObjectOfType<GridBuildingSystem>();
 
             if (mesh != null) mesh.Clear();
-            if (rs != null) rs.Clear();
+            if (rs != null)
+            {
+                rs.Clear();
+                // 清理所有残留的 Resources 父对象
+                for (int i = rs.transform.childCount - 1; i >= 0; i--)
+                {
+                    var child = rs.transform.GetChild(i);
+                    if (child.name == "Resources")
+                        Object.DestroyImmediate(child.gameObject);
+                }
+                // 重置内部状态
+                var rpField = typeof(ResourceScatterer).GetField("resourceParent",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                rpField?.SetValue(rs, null);
+                var piField = typeof(ResourceScatterer).GetField("prefabInstances",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                piField?.SetValue(rs, new System.Collections.Generic.List<GameObject>());
+            }
 
             // Clear buildings
             if (bs != null)
