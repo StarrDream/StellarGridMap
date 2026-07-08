@@ -29,13 +29,26 @@ namespace GridMap.Module
         public void GenerateTerrain(TerrainConfigSO terrainConfig)
         {
             if (terrainGenerator == null || terrainConfig == null) return;
-            // Assign config via reflection-free approach
+            // Assign terrain config
             var field = typeof(TerrainGenerator).GetField("terrainData",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             field?.SetValue(terrainGenerator, terrainConfig);
 
+            // Assign biome registry from config
+            if (config?.biomeRegistry != null)
+            {
+                var brField = typeof(TerrainGenerator).GetField("biomeRegistry",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                brField?.SetValue(terrainGenerator, config.biomeRegistry);
+            }
+
             terrainGenerator.Generate();
-            terrainMesh?.GenerateMesh(terrainGenerator.Grid, terrainGenerator.Width, terrainGenerator.Height, terrainConfig.seed);
+            if (terrainMesh != null)
+            {
+                terrainMesh.seaLevel = terrainConfig.seaLevel;
+                terrainMesh.heightScale = terrainConfig.heightScale;
+                terrainMesh.GenerateMesh(terrainGenerator.Grid, terrainGenerator.Width, terrainGenerator.Height, terrainConfig.seed);
+            }
         }
 
         public int GetBiomeAt(int x, int y) => terrainGenerator?.GetBiomeId(x, y) ?? 0;
@@ -116,6 +129,17 @@ namespace GridMap.Module
             config = newConfig;
             if (config?.terrainConfig != null)
                 GenerateTerrain(config.terrainConfig);
+
+            // Wire biome registry to mesh generator
+            if (config?.biomeRegistry != null && terrainMesh != null)
+            {
+                var brField = typeof(TerrainMeshGenerator).GetField("biomeRegistry",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                brField?.SetValue(terrainMesh, config.biomeRegistry);
+                terrainMesh.seaLevel = config.terrainConfig.seaLevel;
+                terrainMesh.heightScale = config.terrainConfig.heightScale;
+            }
+
             ScatterResources();
         }
     }

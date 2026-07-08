@@ -45,6 +45,16 @@ namespace GridMap.Terrain
             return textures;
         }
 
+        /// <summary>旧版兼容（字典版）：无注册表时用默认参数生成，key 为 0~7</summary>
+        public static Dictionary<int, Texture2D> GenerateBiomeTexturesDict(int seed)
+        {
+            var rng = new System.Random(seed);
+            var result = new Dictionary<int, Texture2D>();
+            for (int i = 0; i < 8; i++)
+                result[i] = GenerateDefault(rng, i);
+            return result;
+        }
+
         private static Texture2D CreateTex(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);

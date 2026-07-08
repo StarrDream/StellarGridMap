@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using UnityEngine;
+using GridMap.Terrain;
+
+namespace GridMap.Generation
+{
+    /// <summary>
+    /// 阶段 05：水源系统生成 — 文档 §7.5
+    /// 阶段 06：河流雕刻 — 文档 §7.5
+    /// 生成 WaterMask + RiverMask + WaterDistanceMap。
+    /// 河流在高度冻结前最后雕刻，确保不可被覆盖。
+    /// </summary>
+    public static class WaterService
+    {
+        public static void Generate(WorldGenerationContext ctx)
+        {
+            var tc = ctx.TerrainConfig;
+            var hf = ctx.HeightField;
+            var wm = ctx.Water;
+
+            // 阶段 07：局部平整 (在河流之前)
+            TerrainFlattenService.FlattenStartingArea(ctx);
+
+            // 先统计当前水域占比（不含河流）
+            int preWaterCount = 0;
+            for (int y = 0; y < ctx.Height; y++)
+                for (int x = 0; x < ctx.Width; x++)
+                    if (hf.HeightMap[x, y] < tc.seaLevel)
+                        preWaterCount++;
+            float preWaterRatio = preWaterCount / (float)(ctx.Width * ctx.Height);
+
+            // 水域≥50%时不生成河流，天然海岸线足够 — 用户需求
+            bool skipRivers = preWaterRatio >= 0.5f;
+            if (skipRivers)
+            {
+                Debug.Log("[WaterService] 水域占比 " + (preWaterRatio * 100).ToString("F1") + "% ≥ 50%，跳过河流生成，使用天然海岸线");
+                hf.Rivers = new List<List<Vector2Int>>();
+            }
+            else if (tc.riverCount > 0)
+            {
+                hf.Rivers = RiverGenerator.GenerateRivers(
+                    hf.HeightMap, ctx.Width, ctx.Height,
+                    tc.riverCount, tc.riverWidth,
+                    tc.seaLevel, ctx.GetStageSeed("River"),
+                    tc.riverMinLengthMultiplier, tc.riverMeanderStrength);
+            }
+            else
+            {
+                hf.Rivers = new List<List<Vector2Int>>();
+            }
+
+            // 河流雕刻后重算 SlopeMap — 文档 §8 注意事项
+            HeightMapService.ComputeSlopeMap(ctx);
+
+            // 生成 WaterMask：高程低于 seaLevel 的格子 = 水
+            for (int y = 0; y < ctx.Height; y++)
+            {
+                for (int x = 0; x < ctx.Width; x++)
+                {
+                    bool isWater = hf.HeightMap[x, y] < tc.seaLevel;
+                    wm.WaterMask[x, y] = isWater;
+                }
+            }
+
+            // 标记河流格子
+            foreach (var river in hf.Rivers)
+            {
+                foreach (var cell in river)
+                {
+                    if (cell.x >= 0 && cell.x < ctx.Width && cell.y >= 0 && cell.y < ctx.Height)
+                    {
+                        wm.RiverMask[cell.x, cell.y] = true;
+                        wm.WaterMask[cell.x, cell.y] = true;
+                    }
+                }
+            }
+
+            // 计算 WaterDistanceMap (BFS)
+            ComputeWaterDistance(ctx);
+        }
+
+        /// <summary>
+        /// BFS 计算每个格子到最近水源的距离 — 文档 §5.2
+        /// </summary>
+        private static void ComputeWaterDistance(WorldGenerationContext ctx)
+        {
+            var wm = ctx.Water;
+            int w = ctx.Width, h = ctx.Height;
+            int maxDist = w + h;
+
+            // 初始化
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    wm.WaterDistanceMap[x, y] = wm.WaterMask[x, y] ? 0 : maxDist;
+
+            // BFS (从所有水源同时扩散)
+            var queue = new Queue<Vector2Int>();
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (wm.WaterMask[x, y])
+                        queue.Enqueue(new Vector2Int(x, y));
+
+            int[] dx = { 1, -1, 0, 0 };
+            int[] dy = { 0, 0, 1, -1 };
+
+            while (queue.Count > 0)
+            {
+                var cur = queue.Dequeue();
+                int curDist = wm.WaterDistanceMap[cur.x, cur.y];
+                for (int d = 0; d < 4; d++)
+                {
+                    int nx = cur.x + dx[d];
+                    int ny = cur.y + dy[d];
+                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                    if (wm.WaterDistanceMap[nx, ny] > curDist + 1)
+                    {
+                        wm.WaterDistanceMap[nx, ny] = curDist + 1;
+                        queue.Enqueue(new Vector2Int(nx, ny));
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace GridMap.Terrain
@@ -7,7 +8,9 @@ namespace GridMap.Terrain
     {
         [Header("Height Settings")]
         public float heightScale = 18f;
-        public float waterHeight = 0f;
+        [Range(0f, 1f)]
+        [Tooltip("归一化海平面 (0-1)，水面高度 = seaLevel * heightScale")]
+        public float seaLevel = 0.22f;
 
         [Header("Water")]
         public Color deepWaterColor = new Color(0.08f, 0.18f, 0.42f, 0.82f);
@@ -29,7 +32,7 @@ namespace GridMap.Terrain
         private MeshCollider meshCollider;
         private GameObject waterPlane;
         private Texture2D terrainTexture;
-        private Texture2D[] biomeTextures;
+        private Dictionary<int, Texture2D> biomeTextures;
         private TerrainCell[,] cachedGrid;
         private int cachedWidth;
         private int cachedHeight;
@@ -53,9 +56,10 @@ namespace GridMap.Terrain
         {
             if (waterPlane != null)
             {
+                float waterY = seaLevel * heightScale;
                 waterPlane.transform.localPosition = new Vector3(
                     waterPlane.transform.localPosition.x,
-                    waterHeight - 0.3f + Mathf.Sin(Time.time * 0.8f) * 0.04f,
+                    waterY - 0.15f + Mathf.Sin(Time.time * 0.8f) * 0.04f,
                     waterPlane.transform.localPosition.z);
             }
         }
@@ -82,8 +86,13 @@ namespace GridMap.Terrain
             cachedWidth = width;
             cachedHeight = height;
 
-            if (biomeTextures == null)
-                biomeTextures = TerrainTextureGenerator.GenerateBiomeTextures(seed);
+            if (biomeTextures == null || biomeTextures.Count == 0)
+            {
+                if (biomeRegistry != null)
+                    biomeTextures = TerrainTextureGenerator.GenerateBiomeTextures(biomeRegistry, seed);
+                else
+                    biomeTextures = TerrainTextureGenerator.GenerateBiomeTexturesDict(seed);
+            }
 
             RebuildMeshGeometry();
             RebuildTexture();
@@ -154,6 +163,7 @@ namespace GridMap.Terrain
                 mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
                 meshFilter.sharedMesh = mesh;
             }
+            mesh.Clear();
             mesh.vertices = vertices;
             mesh.triangles = triangles;
             mesh.uv = uvs;
@@ -165,9 +175,8 @@ namespace GridMap.Terrain
 
         private void RebuildTexture()
         {
-            if (cachedGrid == null || biomeTextures == null) return;
+            if (cachedGrid == null || biomeTextures == null || biomeTextures.Count == 0) return;
             int pixelsPerCell = 8;
-            // No grid lines in texture — grid is now a separate overlay
             terrainTexture = TerrainTextureGenerator.BuildSplatTexture(
                 cachedGrid, cachedWidth, cachedHeight, biomeTextures, pixelsPerCell, false);
 
@@ -223,11 +232,14 @@ namespace GridMap.Terrain
             return count > 0 ? sum / count : 0f;
         }
 
+        /// <summary>
+        /// 所有格子统一使用实际高程值。
+        /// 水域格子天然高程低（低于海平面），陆地格子高程高。
+        /// 平坦地区高程差小→平缓过渡；山区高程差大→自然悬崖。
+        /// </summary>
         private float GetCellWorldHeight(TerrainCell cell)
         {
-            bool isWater = biomeRegistry != null ? biomeRegistry.IsWater(cell.biomeId) : false;
-            if (isWater) return waterHeight - 2f;
-            return waterHeight + cell.height * heightScale;
+            return cell.height * heightScale;
         }
 
         public float GetCellWorldHeight(int gridX, int gridZ)
@@ -257,12 +269,17 @@ namespace GridMap.Terrain
 
         private void CreateWaterPlane(int width, int height)
         {
+            // 清理所有同名旧对象（编辑模式下可能残留）
+            var existing = transform.Find("WaterPlane");
+            if (existing != null) DestroyImmediate(existing.gameObject);
             if (waterPlane != null) DestroyImmediate(waterPlane);
+
+            float waterY = seaLevel * heightScale;
             waterPlane = GameObject.CreatePrimitive(PrimitiveType.Plane);
             waterPlane.name = "WaterPlane";
             waterPlane.transform.SetParent(transform, false);
             waterPlane.transform.localScale = new Vector3(width * CellSize / 10f, 1f, height * CellSize / 10f);
-            waterPlane.transform.localPosition = new Vector3(width * CellSize / 2f, waterHeight - 0.3f, height * CellSize / 2f);
+            waterPlane.transform.localPosition = new Vector3(width * CellSize / 2f, waterY - 0.15f, height * CellSize / 2f);
 
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");

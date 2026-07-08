@@ -19,10 +19,10 @@ MonoBehaviour:
     isWater: 1
     pathCost: 255
     minElevation: 0
-    maxElevation: 1
+    maxElevation: 0.15
     minMoisture: 0
     maxMoisture: 1
-    priority: 0
+    priority: 100
     customTexture: {fileID: 0}
     variationColor: {r: 0.23200001, g: 0.28, b: 0.424, a: 1}
     noiseScale: 0.05
@@ -34,11 +34,11 @@ MonoBehaviour:
     color: {r: 0.12, g: 0.28, b: 0.5, a: 1}
     isWater: 1
     pathCost: 200
-    minElevation: 0
-    maxElevation: 1
+    minElevation: 0.15
+    maxElevation: 0.22
     minMoisture: 0
     maxMoisture: 1
-    priority: 0
+    priority: 90
     customTexture: {fileID: 0}
     variationColor: {r: 0.296, g: 0.424, b: 0.6, a: 1}
     noiseScale: 0.05
@@ -50,11 +50,11 @@ MonoBehaviour:
     color: {r: 0.68, g: 0.6, b: 0.38, a: 1}
     isWater: 0
     pathCost: 120
-    minElevation: 0
-    maxElevation: 1
+    minElevation: 0.22
+    maxElevation: 0.3
     minMoisture: 0
     maxMoisture: 1
-    priority: 0
+    priority: 80
     customTexture: {fileID: 0}
     variationColor: {r: 0.744, g: 0.68, b: 0.504, a: 1}
     noiseScale: 0.05
@@ -62,33 +62,33 @@ MonoBehaviour:
     spotCount: 0
     spotColor: {r: 0, g: 0, b: 0, a: 1}
   - id: 4
-    displayName: "\u8349\u5730"
-    color: {r: 0.22, g: 0.42, b: 0.12, a: 1}
+    displayName: "\u96EA\u5730"
+    color: {r: 0.86, g: 0.88, b: 0.92, a: 1}
     isWater: 0
-    pathCost: 50
-    minElevation: 0
+    pathCost: 180
+    minElevation: 0.85
     maxElevation: 1
     minMoisture: 0
     maxMoisture: 1
-    priority: 0
+    priority: 70
     customTexture: {fileID: 0}
-    variationColor: {r: 0.376, g: 0.536, b: 0.296, a: 1}
+    variationColor: {r: 0.888, g: 0.904, b: 0.936, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0
     spotColor: {r: 0, g: 0, b: 0, a: 1}
   - id: 5
-    displayName: "\u68EE\u6797"
-    color: {r: 0.14, g: 0.32, b: 0.1, a: 1}
+    displayName: "\u5CA9\u77F3"
+    color: {r: 0.32, g: 0.28, b: 0.22, a: 1}
     isWater: 0
-    pathCost: 80
-    minElevation: 0
-    maxElevation: 1
+    pathCost: 150
+    minElevation: 0.72
+    maxElevation: 0.85
     minMoisture: 0
     maxMoisture: 1
-    priority: 0
+    priority: 60
     customTexture: {fileID: 0}
-    variationColor: {r: 0.312, g: 0.456, b: 0.28, a: 1}
+    variationColor: {r: 0.456, g: 0.424, b: 0.376, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0
@@ -98,11 +98,11 @@ MonoBehaviour:
     color: {r: 0.08, g: 0.2, b: 0.06, a: 1}
     isWater: 0
     pathCost: 120
-    minElevation: 0
-    maxElevation: 1
-    minMoisture: 0
+    minElevation: 0.3
+    maxElevation: 0.72
+    minMoisture: 0.65
     maxMoisture: 1
-    priority: 0
+    priority: 50
     customTexture: {fileID: 0}
     variationColor: {r: 0.264, g: 0.36, b: 0.248, a: 1}
     noiseScale: 0.05
@@ -110,33 +110,33 @@ MonoBehaviour:
     spotCount: 0
     spotColor: {r: 0, g: 0, b: 0, a: 1}
   - id: 7
-    displayName: "\u5CA9\u77F3"
-    color: {r: 0.32, g: 0.28, b: 0.22, a: 1}
+    displayName: "\u68EE\u6797"
+    color: {r: 0.14, g: 0.32, b: 0.1, a: 1}
     isWater: 0
-    pathCost: 150
-    minElevation: 0
-    maxElevation: 1
-    minMoisture: 0
-    maxMoisture: 1
-    priority: 0
+    pathCost: 80
+    minElevation: 0.3
+    maxElevation: 0.72
+    minMoisture: 0.45
+    maxMoisture: 0.65
+    priority: 40
     customTexture: {fileID: 0}
-    variationColor: {r: 0.456, g: 0.424, b: 0.376, a: 1}
+    variationColor: {r: 0.312, g: 0.456, b: 0.28, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0
     spotColor: {r: 0, g: 0, b: 0, a: 1}
   - id: 8
-    displayName: "\u96EA\u5730"
-    color: {r: 0.86, g: 0.88, b: 0.92, a: 1}
+    displayName: "\u8349\u5730"
+    color: {r: 0.22, g: 0.42, b: 0.12, a: 1}
     isWater: 0
-    pathCost: 180
-    minElevation: 0
-    maxElevation: 1
+    pathCost: 50
+    minElevation: 0.3
+    maxElevation: 0.72
     minMoisture: 0
-    maxMoisture: 1
-    priority: 0
+    maxMoisture: 0.45
+    priority: 10
     customTexture: {fileID: 0}
-    variationColor: {r: 0.888, g: 0.904, b: 0.936, a: 1}
+    variationColor: {r: 0.376, g: 0.536, b: 0.296, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0

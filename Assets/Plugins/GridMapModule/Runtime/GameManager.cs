@@ -1,12 +1,16 @@
 using UnityEngine;
+using System.Reflection;
 using GridMap.Terrain;
 using GridMap.Building;
 using GridMap.UI;
+using GridMap.Module.Config;
 
 namespace GridMap.Core
 {
     public class GameManager : MonoBehaviour
     {
+        [Header("配置")]
+        [SerializeField] private GridMapConfigSO config;
         [Header("地形")]
         [SerializeField] private TerrainDataSO terrainData;
         [SerializeField] private TerrainGenerator terrainGenerator;
@@ -27,10 +31,44 @@ namespace GridMap.Core
 
         private void Start()
         {
+            EnsureWiring();
             GenerateTerrain();
             ScatterResources();
             InitializeSystems();
             CenterCamera();
+        }
+
+        /// <summary>运行时确保所有引用正确接线</summary>
+        private void EnsureWiring()
+        {
+            // 如果有 config，从中获取 biomeRegistry 并接线
+            BiomeRegistrySO biomeRegistry = null;
+            if (config != null)
+            {
+                biomeRegistry = config.biomeRegistry;
+                if (terrainData == null && config.terrainConfig != null)
+                    terrainData = config.terrainConfig;
+            }
+
+            if (terrainGenerator != null && biomeRegistry != null)
+            {
+                var brField = typeof(TerrainGenerator).GetField("biomeRegistry",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                brField?.SetValue(terrainGenerator, biomeRegistry);
+            }
+
+            if (terrainMesh != null && biomeRegistry != null)
+            {
+                var brField = typeof(TerrainMeshGenerator).GetField("biomeRegistry",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                brField?.SetValue(terrainMesh, biomeRegistry);
+            }
+
+            if (terrainMesh != null && terrainData != null)
+            {
+                terrainMesh.seaLevel = terrainData.seaLevel;
+                terrainMesh.heightScale = terrainData.heightScale;
+            }
         }
 
         private void GenerateTerrain()

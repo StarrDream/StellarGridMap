@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a3101f0f8aa6628489e49bfcb73e2ef0, type: 3}
+  m_Name: BuildingCategoryRegistry
+  m_EditorClassIdentifier: 
+  defs:
+  - id: 1
+    displayName: "\u4F4F\u623F"
+    color: {r: 0.72, g: 0.5, b: 0.28, a: 1}
+  - id: 2
+    displayName: "\u98DF\u7269"
+    color: {r: 0.55, g: 0.78, b: 0.2, a: 1}
+  - id: 3
+    displayName: "\u751F\u4EA7"
+    color: {r: 0.38, g: 0.25, b: 0.12, a: 1}
+  - id: 4
+    displayName: "\u4ED3\u5E93"
+    color: {r: 0.5, g: 0.5, b: 0.56, a: 1}
+  - id: 5
+    displayName: "\u88C5\u9970"
+    color: {r: 0.25, g: 0.55, b: 0.85, a: 1}

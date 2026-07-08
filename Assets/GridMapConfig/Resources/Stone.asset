@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   typeId: 2
   displayName: "\u77F3\u5934"
-  validBiomes: 060000000300000004000000
+  validBiomes: 030000000400000006000000
   density: 0.04
   minClusterSize: 1
   maxClusterSize: 5
   prefab: {fileID: 0}
+  proceduralMeshType: 0
   primaryColor: {r: 0.55, g: 0.52, b: 0.48, a: 1}
   secondaryColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}
   minHeight: 0.3

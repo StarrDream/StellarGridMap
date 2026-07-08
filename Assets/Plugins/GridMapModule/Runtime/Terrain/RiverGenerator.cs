@@ -4,147 +4,249 @@ using UnityEngine;
 namespace GridMap.Terrain
 {
     /// <summary>
-    /// Generates river paths using midpoint displacement and carves them into the heightmap.
-    /// Rivers flow from high-elevation source points down to the nearest sea/water cell.
+    /// 河流生成器。
+    /// 起点终点：随机从任意边出发到任意另一条边。
+    /// 蜿蜒：用多个控制点 + Catmull-Rom 样条，控制点位置由 Perlin 噪声驱动，
+    /// 偏移量可达地图尺寸的 40%，河流可以大幅弯曲（如东北→西→东南）。
+    /// 雕刻：宽河道 + 河漫滩 + 平缓过渡。
     /// </summary>
     public static class RiverGenerator
     {
-        /// <summary>
-        /// Generate and carve rivers into the heightmap.
-        /// </summary>
-        /// <param name="heightMap">The raw elevation grid [0,1]</param>
-        /// <param name="width">Map width</param>
-        /// <param name="height">Map height</param>
-        /// <param name="riverCount">Number of rivers to generate</param>
-        /// <param name="riverWidth">Width of river in cells</param>
-        /// <param name="seaLevel">Sea level threshold</param>
-        /// <param name="seed">Random seed</param>
-        /// <returns>List of river paths (each path is a list of grid coordinates)</returns>
         public static List<List<Vector2Int>> GenerateRivers(
             float[,] heightMap, int width, int height,
-            int riverCount, int riverWidth, float seaLevel, int seed)
+            int riverCount, int riverWidth, float seaLevel, int seed,
+            float minLengthMultiplier = 1f, float meanderStrengthRatio = 0.5f)
         {
             var rivers = new List<List<Vector2Int>>();
             var rng = new System.Random(seed + 7777);
 
-            for (int i = 0; i < riverCount; i++)
-            {
-                // Find a high-elevation source point
-                Vector2Int source = FindHighestPoint(heightMap, width, height, rng, seaLevel);
-                if (source.x < 0) continue;
+            // 最低 1 条河流
+            int count = Mathf.Max(1, riverCount);
+            // 最小路径长度 = 地图长边 × 倍率，最低不低于地图长边的一半
+            float minPathLength = Mathf.Max(width, height) * Mathf.Max(0.5f, minLengthMultiplier);
+            // 河流面积上限：地图总面积的 80%
+            int maxRiverArea = Mathf.FloorToInt(width * height * 0.8f);
+            int totalRiverArea = 0;
 
-                // Trace downhill to sea
-                var path = TraceDownhill(heightMap, width, height, source, seaLevel, rng);
-                if (path.Count > 5) // Only keep meaningful rivers
+            for (int i = 0; i < count; i++)
+            {
+                // 检查是否已达面积上限
+                if (totalRiverArea >= maxRiverArea)
                 {
+                    Debug.Log("[RiverGenerator] 河流总面积已达上限 " + totalRiverArea + "/" + maxRiverArea + "，停止生成");
+                    break;
+                }
+
+                List<Vector2Int> path = null;
+
+                for (int attempt = 0; attempt < 10; attempt++)
+                {
+                    float noiseSeed = (float)(rng.NextDouble() * 10000);
+                    float baseMeander = meanderStrengthRatio + 0.10f * (float)rng.NextDouble();
+                    float meanderBoost = 1f + attempt * 0.12f;
+                    float meanderStrength = Mathf.Min(width, height) * baseMeander * meanderBoost;
+                    int controlPoints = 7 + rng.Next(4) + attempt;
+
+                    path = GenerateSplinePath(width, height, rng,
+                        noiseSeed, meanderStrength, controlPoints);
+
+                    float pathLen = 0;
+                    for (int p = 1; p < path.Count; p++)
+                        pathLen += Vector2Int.Distance(path[p - 1], path[p]);
+
+                    if (pathLen >= minPathLength)
+                        break;
+                }
+
+                if (path != null && path.Count > 5)
+                {
+                    // 检查这条河会增加多少面积
+                    int channelRadius = Mathf.Max(3, riverWidth + 2);
+                    int estimatedArea = path.Count * (channelRadius * 2 + 1);
+                    if (totalRiverArea + estimatedArea > maxRiverArea)
+                    {
+                        Debug.Log("[RiverGenerator] 河流 " + i + " 面积超限，跳过");
+                        break;
+                    }
+
                     CarveRiver(heightMap, width, height, path, riverWidth, seaLevel);
                     rivers.Add(path);
+                    totalRiverArea += estimatedArea;
                 }
             }
 
             return rivers;
         }
 
-        private static Vector2Int FindHighestPoint(
-            float[,] heightMap, int w, int h, System.Random rng, float seaLevel)
+        /// <summary>
+        /// 生成样条蜿蜒路径：
+        /// 1. 随机选起点边和终点边
+        /// 2. 沿起点→终点生成多个控制点，每个控制点用 Perlin 噪声大幅偏移
+        /// 3. 用 Catmull-Rom 样条平滑连接所有控制点
+        /// </summary>
+        private static List<Vector2Int> GenerateSplinePath(
+            int w, int h, System.Random rng,
+            float noiseSeed, float meanderStrength, int controlCount)
         {
-            // Sample random candidates and pick the highest one above mountain level
-            float bestHeight = 0f;
-            Vector2Int best = new Vector2Int(-1, -1);
+            // 随机选起点边和终点边
+            int startEdge = rng.Next(4);
+            int endEdge;
+            do { endEdge = rng.Next(4); } while (endEdge == startEdge);
 
-            for (int attempt = 0; attempt < 50; attempt++)
+            float margin = 0.12f;
+            Vector2 start = PickEdgePoint(startEdge, w, h, margin, rng);
+            Vector2 end = PickEdgePoint(endEdge, w, h, margin, rng);
+
+            // 生成控制点
+            var ctrlPts = new List<Vector2> { start };
+            Vector2 dir = (end - start);
+            Vector2 normal = new Vector2(-dir.y, dir.x).normalized;
+
+            for (int i = 1; i < controlCount - 1; i++)
             {
-                int x = rng.Next(w / 4, w * 3 / 4);
-                int y = rng.Next(h / 4, h * 3 / 4);
+                float t = (float)i / (controlCount - 1);
+                Vector2 basePt = Vector2.Lerp(start, end, t);
 
-                if (heightMap[x, y] > 0.65f && heightMap[x, y] > bestHeight)
-                {
-                    bestHeight = heightMap[x, y];
-                    best = new Vector2Int(x, y);
-                }
+                // 用 Perlin 噪声决定偏移方向和大小
+                float n1 = Mathf.PerlinNoise(t * 3f + noiseSeed, noiseSeed * 0.5f);
+                float n2 = Mathf.PerlinNoise(noiseSeed, t * 3f + noiseSeed * 0.5f);
+                float offset = (n1 * 2f - 1f) * meanderStrength;
+
+                // 端点收敛
+                float falloff = Mathf.Sin(t * Mathf.PI);
+                basePt += normal * offset * falloff;
+
+                // 加入第二噪声维度，让偏移不只是垂直于直线
+                float sideOffset = (n2 * 2f - 1f) * meanderStrength * 0.3f * falloff;
+                basePt += dir.normalized * sideOffset;
+
+                // 限制在地图范围内
+                basePt.x = Mathf.Clamp(basePt.x, w * 0.05f, w * 0.95f);
+                basePt.y = Mathf.Clamp(basePt.y, h * 0.05f, h * 0.95f);
+
+                ctrlPts.Add(basePt);
             }
+            ctrlPts.Add(end);
 
-            return best;
-        }
-
-        private static List<Vector2Int> TraceDownhill(
-            float[,] heightMap, int mapW, int mapH, Vector2Int start, float seaLevel, System.Random rng)
-        {
+            // Catmull-Rom 样条插值
             var path = new List<Vector2Int>();
-            var current = start;
-            int maxSteps = mapW + mapH; // Safety limit
+            var visited = new HashSet<Vector2Int>();
+            int subdivisions = 20; // 每段样条的采样数
 
-            for (int step = 0; step < maxSteps; step++)
+            for (int i = 0; i < ctrlPts.Count - 1; i++)
             {
-                path.Add(current);
+                Vector2 p0 = i == 0 ? ctrlPts[0] : ctrlPts[i - 1];
+                Vector2 p1 = ctrlPts[i];
+                Vector2 p2 = ctrlPts[i + 1];
+                Vector2 p3 = i + 2 < ctrlPts.Count ? ctrlPts[i + 2] : ctrlPts[ctrlPts.Count - 1];
 
-                // Already reached water
-                if (heightMap[current.x, current.y] < seaLevel)
-                    break;
-
-                // Find lowest neighbor
-                float minH = heightMap[current.x, current.y];
-                Vector2Int next = current;
-                bool found = false;
-
-                // 8-directional search
-                int[] dx = { -1, 0, 1, -1, 1, -1, 0, 1 };
-                int[] dy = { -1, -1, -1, 0, 0, 1, 1, 1 };
-
-                // Shuffle directions slightly for natural curves
-                for (int i = 0; i < 8; i++)
+                for (int s = 0; s < subdivisions; s++)
                 {
-                    int j = rng.Next(i, 8);
-                    (dx[i], dx[j]) = (dx[j], dx[i]);
-                    (dy[i], dy[j]) = (dy[j], dy[i]);
-                }
-
-                for (int d = 0; d < 8; d++)
-                {
-                    int nx = current.x + dx[d];
-                    int ny = current.y + dy[d];
-                    if (nx < 0 || nx >= mapW || ny < 0 || ny >= mapH) continue;
-
-                    // Prefer downhill, allow slight uphill for natural meandering
-                    float neighborH = heightMap[nx, ny];
-                    if (neighborH < minH || (neighborH < minH + 0.02f && rng.NextDouble() < 0.3f))
+                    float t = (float)s / subdivisions;
+                    Vector2 pt = CatmullRom(p0, p1, p2, p3, t);
+                    int x = Mathf.Clamp(Mathf.RoundToInt(pt.x), 0, w - 1);
+                    int y = Mathf.Clamp(Mathf.RoundToInt(pt.y), 0, h - 1);
+                    var gridPt = new Vector2Int(x, y);
+                    if (!visited.Contains(gridPt))
                     {
-                        minH = neighborH;
-                        next = new Vector2Int(nx, ny);
-                        found = true;
+                        visited.Add(gridPt);
+                        path.Add(gridPt);
                     }
                 }
-
-                if (!found || next == current)
-                    break;
-
-                current = next;
+            }
+            // 加终点
+            {
+                int x = Mathf.Clamp(Mathf.RoundToInt(end.x), 0, w - 1);
+                int y = Mathf.Clamp(Mathf.RoundToInt(end.y), 0, h - 1);
+                var endPt = new Vector2Int(x, y);
+                if (!visited.Contains(endPt)) path.Add(endPt);
             }
 
             return path;
         }
 
-        private static void CarveRiver(
-            float[,] heightMap, int w, int h, List<Vector2Int> path, int width, float seaLevel)
+        /// <summary>Catmull-Rom 样条插值</summary>
+        private static Vector2 CatmullRom(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
         {
+            float t2 = t * t;
+            float t3 = t2 * t;
+            return 0.5f * (
+                2f * p1 +
+                (-p0 + p2) * t +
+                (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 +
+                (-p0 + 3f * p1 - 3f * p2 + p3) * t3);
+        }
+
+        /// <summary>在指定边上随机选一个点</summary>
+        private static Vector2 PickEdgePoint(int edge, int w, int h, float margin, System.Random rng)
+        {
+            float t = Mathf.Lerp(margin, 1f - margin, (float)rng.NextDouble());
+            return edge switch
+            {
+                0 => new Vector2(t * w, 0),          // 上边 (北)
+                1 => new Vector2(w - 1, t * h),       // 右边 (东)
+                2 => new Vector2(t * w, h - 1),       // 下边 (南)
+                _ => new Vector2(0, t * h),            // 左边 (西)
+            };
+        }
+
+        /// <summary>
+        /// 雕刻河流：宽河道 + 河漫滩 + 外围平缓过渡。
+        /// </summary>
+        private static void CarveRiver(
+            float[,] heightMap, int w, int h, List<Vector2Int> path,
+            int riverWidth, float seaLevel)
+        {
+            float riverTarget = seaLevel - 0.06f;
+            float bankTarget = seaLevel + 0.03f;
+
+            int channelRadius = Mathf.Max(3, riverWidth + 2);
+            int bankRadius = channelRadius + 6;
+            int blendRadius = channelRadius + 14;
+
+            var affected = new Dictionary<Vector2Int, float>();
             foreach (var cell in path)
             {
-                for (int dy = -width; dy <= width; dy++)
+                for (int dy = -blendRadius; dy <= blendRadius; dy++)
                 {
-                    for (int dx = -width; dx <= width; dx++)
+                    for (int dx = -blendRadius; dx <= blendRadius; dx++)
                     {
                         int x = cell.x + dx;
                         int y = cell.y + dy;
                         if (x < 0 || x >= w || y < 0 || y >= h) continue;
-
                         float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                        if (dist > width) continue;
-
-                        // Lower elevation to just below beach level to create shallow water
-                        float target = seaLevel - 0.03f;
-                        float falloff = 1f - dist / (width + 1f);
-                        heightMap[x, y] = Mathf.Lerp(heightMap[x, y], target, falloff * 0.8f);
+                        if (dist > blendRadius) continue;
+                        var key = new Vector2Int(x, y);
+                        if (!affected.ContainsKey(key) || affected[key] > dist)
+                            affected[key] = dist;
                     }
+                }
+            }
+
+            foreach (var kvp in affected)
+            {
+                var pos = kvp.Key;
+                float dist = kvp.Value;
+                float current = heightMap[pos.x, pos.y];
+
+                if (dist <= channelRadius)
+                {
+                    float t = dist / Mathf.Max(1f, channelRadius);
+                    float maxH = seaLevel - 0.01f;
+                    float targetH = Mathf.Lerp(riverTarget, maxH, t * 0.5f);
+                    heightMap[pos.x, pos.y] = Mathf.Min(current, targetH);
+                }
+                else if (dist <= bankRadius)
+                {
+                    float t = (dist - channelRadius) / Mathf.Max(1f, bankRadius - channelRadius);
+                    float blend = (1f - t) * (1f - t) * 0.85f;
+                    heightMap[pos.x, pos.y] = Mathf.Lerp(current, bankTarget, blend);
+                }
+                else
+                {
+                    float t = (dist - bankRadius) / Mathf.Max(1f, blendRadius - bankRadius);
+                    float blend = (1f - t) * (1f - t) * 0.3f;
+                    heightMap[pos.x, pos.y] = Mathf.Lerp(current, bankTarget, blend);
                 }
             }
         }

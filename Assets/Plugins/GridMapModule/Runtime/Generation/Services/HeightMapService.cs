@@ -1,0 +1,94 @@
+using UnityEngine;
+using GridMap.Terrain;
+
+namespace GridMap.Generation
+{
+    /// <summary>
+    /// 阶段 03：基础地形高度生成 — 文档 §7.3
+    /// 阶段 04：高度场预处理 — 文档 §7.6 (部分)
+    /// 生成 HeightMap + MoistureMap + SlopeMap。
+    /// </summary>
+    public static class HeightMapService
+    {
+        public static void Generate(WorldGenerationContext ctx)
+        {
+            var tc = ctx.TerrainConfig;
+            var hf = ctx.HeightField;
+
+            float elevScale = Mathf.Max(tc.elevationScale, ctx.Width / 3.5f);
+            float moistScale = Mathf.Max(tc.moistureScale, ctx.Width / 4f);
+
+            // 阶段 03：基础噪声
+            float[,] rawElev = NoiseGenerator.GenerateNoiseMap(
+                ctx.Width, ctx.Height,
+                elevScale, tc.elevationOctaves,
+                tc.elevationPersistence, tc.elevationLacunarity,
+                ctx.GetStageSeed("Height"), Vector2.zero);
+
+            // 阶段 04：预处理 — 平滑
+            if (tc.terrainSmoothness > 0f)
+                rawElev = NoiseGenerator.ApplySmoothing(rawElev, ctx.Width, ctx.Height, tc.terrainSmoothness);
+
+            // 预处理 — 分布偏移
+            rawElev = NoiseGenerator.ApplyBiases(rawElev, ctx.Width, ctx.Height,
+                tc.waterBias, tc.mountainBias, tc.flatnessBias, tc.seaLevel);
+
+            // 湿度噪声
+            float[,] rawMoist = NoiseGenerator.GenerateNoiseMap(
+                ctx.Width, ctx.Height,
+                moistScale, tc.moistureOctaves,
+                tc.moisturePersistence, tc.moistureLacunarity,
+                ctx.GetStageSeed("Moisture"), Vector2.zero);
+
+            // 写入 HeightMap + 衰减
+            for (int y = 0; y < ctx.Height; y++)
+            {
+                for (int x = 0; x < ctx.Width; x++)
+                {
+                    float elevation = rawElev[x, y];
+                    float moisture = rawMoist[x, y];
+                    if (tc.useFalloff)
+                        elevation = ApplyFalloff(x, y, elevation, ctx.Width, ctx.Height,
+                            tc.falloffStrength, tc.falloffStart);
+                    hf.HeightMap[x, y] = elevation;
+                    hf.MoistureMap[x, y] = moisture;
+                }
+            }
+
+            // 阶段 04：计算 SlopeMap
+            ComputeSlopeMap(ctx);
+
+            ctx.Report.SeaLevel = tc.seaLevel;
+        }
+
+        /// <summary>计算坡度图 — 文档 §7.6</summary>
+        public static void ComputeSlopeMap(WorldGenerationContext ctx)
+        {
+            var hf = ctx.HeightField;
+            for (int y = 0; y < ctx.Height; y++)
+            {
+                for (int x = 0; x < ctx.Width; x++)
+                {
+                    float h = hf.HeightMap[x, y];
+                    float hL = x > 0 ? hf.HeightMap[x - 1, y] : h;
+                    float hR = x < ctx.Width - 1 ? hf.HeightMap[x + 1, y] : h;
+                    float hD = y > 0 ? hf.HeightMap[x, y - 1] : h;
+                    float hU = y < ctx.Height - 1 ? hf.HeightMap[x, y + 1] : h;
+                    float dx = (hR - hL) * 0.5f;
+                    float dy = (hU - hD) * 0.5f;
+                    hf.SlopeMap[x, y] = Mathf.Clamp01(Mathf.Sqrt(dx * dx + dy * dy) * 5f);
+                }
+            }
+        }
+
+        private static float ApplyFalloff(int x, int y, float elevation, int w, int h,
+            float falloffStrength, float falloffStart)
+        {
+            float dx = Mathf.Abs(x / (float)w * 2f - 1f);
+            float dy = Mathf.Abs(y / (float)h * 2f - 1f);
+            float d = Mathf.Max(dx, dy);
+            float falloff = Mathf.Clamp01(Mathf.Pow(d, falloffStrength) - falloffStart);
+            return elevation - falloff * 0.6f;
+        }
+    }
+}

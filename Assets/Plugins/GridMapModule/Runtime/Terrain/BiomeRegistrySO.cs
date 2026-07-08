@@ -68,16 +68,17 @@ namespace GridMap.Terrain
         {
             var reg = CreateInstance<BiomeRegistrySO>();
             // 默认8种地貌，带阈值和优先级
+            // 关键：浅水必须低于海平面(0.22)，沙地紧贴海平面上方
             var defs = new (string name, Color color, int pathCost, bool isWater, float minEl, float maxEl, float minMo, float maxMo, int priority)[]
             {
-                ("深水", new Color(0.04f, 0.10f, 0.28f), 255, true, 0f, 0.22f, 0f, 1f, 100),
-                ("浅水", new Color(0.12f, 0.28f, 0.50f), 200, true, 0.22f, 0.27f, 0f, 1f, 90),
-                ("沙地", new Color(0.68f, 0.60f, 0.38f), 120, false, 0.27f, 0.31f, 0f, 1f, 80),
-                ("雪地", new Color(0.86f, 0.88f, 0.92f), 180, false, 0.90f, 1f, 0f, 1f, 70),
-                ("岩石", new Color(0.32f, 0.28f, 0.22f), 150, false, 0.78f, 0.90f, 0f, 1f, 60),
-                ("密林", new Color(0.08f, 0.20f, 0.06f), 120, false, 0.31f, 0.78f, 0.65f, 1f, 50),
-                ("森林", new Color(0.14f, 0.32f, 0.10f), 80, false, 0.31f, 0.78f, 0.45f, 0.65f, 40),
-                ("草地", new Color(0.22f, 0.42f, 0.12f), 50, false, 0.31f, 0.78f, 0f, 0.45f, 10),
+                ("深水", new Color(0.04f, 0.10f, 0.28f), 255, true, 0f, 0.15f, 0f, 1f, 100),
+                ("浅水", new Color(0.12f, 0.28f, 0.50f), 200, true, 0.15f, 0.22f, 0f, 1f, 90),
+                ("沙地", new Color(0.68f, 0.60f, 0.38f), 120, false, 0.22f, 0.30f, 0f, 1f, 80),
+                ("雪地", new Color(0.86f, 0.88f, 0.92f), 180, false, 0.85f, 1f, 0f, 1f, 70),
+                ("岩石", new Color(0.32f, 0.28f, 0.22f), 150, false, 0.72f, 0.85f, 0f, 1f, 60),
+                ("密林", new Color(0.08f, 0.20f, 0.06f), 120, false, 0.30f, 0.72f, 0.65f, 1f, 50),
+                ("森林", new Color(0.14f, 0.32f, 0.10f), 80, false, 0.30f, 0.72f, 0.45f, 0.65f, 40),
+                ("草地", new Color(0.22f, 0.42f, 0.12f), 50, false, 0.30f, 0.72f, 0f, 0.45f, 10),
             };
             foreach (var d in defs)
             {

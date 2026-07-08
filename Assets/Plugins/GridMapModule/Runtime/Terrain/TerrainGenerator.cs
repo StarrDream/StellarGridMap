@@ -1,34 +1,114 @@
 using System.Collections.Generic;
 using UnityEngine;
+using GridMap.Generation;
+using GridMap.Terrain;
+using GridMap.Building;
 
 namespace GridMap.Terrain
 {
     /// <summary>
-    /// Generates terrain grid from multi-octave Perlin noise with smoothing,
-    /// distribution biases, rivers, and starting area flattening.
-    /// Biome determination is fully data-driven via BiomeRegistrySO.
+    /// 地形生成器 — 按文档管线执行 16 阶段生成。
+    /// 内部使用 WorldGenerationContext + Service 架构 (MSV)。
+    /// 对外保持原有 API 兼容，新增 Mask 查询接口。
     /// </summary>
     public class TerrainGenerator : MonoBehaviour
     {
         [SerializeField] private TerrainDataSO terrainData;
         [SerializeField] private BiomeRegistrySO biomeRegistry;
+        [SerializeField] private ResourceNodeSO[] resourceConfigs;
+        [SerializeField] private BuildingDataSO[] buildingConfigs;
 
+        private WorldGenerationContext _ctx;
         private TerrainCell[,] grid;
-        private float[,] heightMap;
-        private float[,] moistureMap;
         private int cachedWidth;
         private int cachedHeight;
-        private List<List<Vector2Int>> rivers;
+
+        // ─── 公开属性 ───
 
         public int Width => cachedWidth;
         public int Height => cachedHeight;
         public TerrainCell[,] Grid => grid;
-        public float[,] HeightMap => heightMap;
-        public float[,] MoistureMap => moistureMap;
+        public float[,] HeightMap => _ctx?.HeightField.HeightMap;
+        public float[,] MoistureMap => _ctx?.HeightField.MoistureMap;
+        public float[,] SlopeMap => _ctx?.HeightField.SlopeMap;
+        public int[,] BiomeMap => _ctx?.HeightField.BiomeMap;
         public bool IsGenerated => grid != null;
         public TerrainDataSO Data => terrainData;
         public BiomeRegistrySO BiomeRegistry => biomeRegistry;
-        public List<List<Vector2Int>> Rivers => rivers;
+        public List<List<Vector2Int>> Rivers => _ctx?.HeightField.Rivers;
+
+        // ─── 新增 Mask 属性 (文档 §7.8) ───
+
+        public bool[,] WaterMask => _ctx?.Water.WaterMask;
+        public bool[,] RiverMask => _ctx?.Water.RiverMask;
+        public int[,] WaterDistanceMap => _ctx?.Water.WaterDistanceMap;
+        public bool[,] BuildableMask => _ctx?.Masks.BuildableMask;
+        public bool[,] BlockedMask => _ctx?.Masks.BlockedMask;
+        public float[,] FlattenCostMap => _ctx?.Masks.FlattenCostMap;
+        public WorldGenerationContext Context => _ctx;
+        public GenerationReportModel Report => _ctx?.Report;
+
+        // ─── Milestone 2 属性 ───
+
+        public ZoneModel Zones => _ctx?.Zones;
+        public ResourceModel Resources => _ctx?.Resources;
+        public BuildingModel Buildings => _ctx?.Buildings;
+        public float GetZoneSuitability(int x, int y, ZoneType zoneType) =>
+            InBounds(x, y) ? zoneType switch
+            {
+                ZoneType.Residential => _ctx.Zones.ResidentialSuitability[x, y],
+                ZoneType.Agriculture => _ctx.Zones.AgricultureSuitability[x, y],
+                ZoneType.Industrial => _ctx.Zones.IndustrialSuitability[x, y],
+                ZoneType.Storage => _ctx.Zones.StorageSuitability[x, y],
+                ZoneType.Expansion => _ctx.Zones.ExpansionScore[x, y],
+                _ => 0f
+            } : 0f;
+        public PlacementResult CheckBuildingPlacement(BuildingDataSO building, Vector2Int pos, bool rotated) =>
+            BuildingRuleService.CheckPlacement(_ctx, building, pos, rotated);
+
+        // ─── Milestone 3 属性 ───
+
+        public ChunkModel Chunks => _ctx?.Chunks;
+        public RuntimeModificationLayer RuntimeMod => _ctx?.RuntimeMod;
+
+        /// <summary>获取 Chunk 数据</summary>
+        public ChunkData GetChunk(int cx, int cy) =>
+            _ctx?.Chunks != null && cx >= 0 && cx < _ctx.Chunks.ChunksX && cy >= 0 && cy < _ctx.Chunks.ChunksY
+                ? _ctx.Chunks.Chunks[cx, cy] : null;
+
+        /// <summary>获取包含指定世界坐标的 Chunk</summary>
+        public ChunkData GetChunkAtWorld(int worldX, int worldY)
+        {
+            if (_ctx?.Chunks == null) return null;
+            var (cx, cy) = _ctx.Chunks.WorldToChunk(worldX, worldY);
+            return _ctx.Chunks.Chunks[cx, cy];
+        }
+
+        /// <summary>保存运行时修改到存档文件 — 文档 §9.3</summary>
+        public void SaveRuntimeState()
+        {
+            if (_ctx == null) return;
+            var patch = SavePatchLayer.FromRuntime(_ctx.RuntimeMod, _ctx.Width, _ctx.Height, _ctx.WorldSeed);
+            patch.SaveToFile();
+        }
+
+        /// <summary>从存档文件加载运行时修改 — 文档 §9.3</summary>
+        public bool LoadRuntimeState()
+        {
+            if (!SavePatchLayer.HasSaveFile()) return false;
+            var patch = SavePatchLayer.LoadFromFile();
+            if (patch == null) return false;
+            // 恢复到 RuntimeMod
+            var loaded = patch.ToRuntime();
+            _ctx.RuntimeMod.Clear();
+            foreach (var kvp in loaded.RemovedResources) _ctx.RuntimeMod.RemoveResource(kvp.Key, kvp.Value);
+            foreach (var kvp in loaded.PlacedBuildings) _ctx.RuntimeMod.PlaceBuilding(kvp.Key, kvp.Value.BuildingId, kvp.Value.CategoryId, kvp.Value.Size);
+            foreach (var kvp in loaded.HeightModifications) _ctx.RuntimeMod.ModifyHeight(kvp.Key, kvp.Value);
+            foreach (var pos in loaded.RoadCells) _ctx.RuntimeMod.AddRoad(pos);
+            return true;
+        }
+
+        // ─── 生成管线 ───
 
         public void Generate()
         {
@@ -38,70 +118,61 @@ namespace GridMap.Terrain
                 return;
             }
 
-            cachedWidth = terrainData.mapWidth;
-            cachedHeight = terrainData.mapHeight;
+            // 阶段 01-02：创建上下文
+            _ctx = new WorldGenerationContext(terrainData, biomeRegistry,
+                resourceConfigs, buildingConfigs);
+            cachedWidth = _ctx.Width;
+            cachedHeight = _ctx.Height;
+
+            // 阶段 03：基础高度场生成 (含噪声+平滑+偏移+衰减)
+            // 阶段 04：高度预处理 (含 SlopeMap 计算)
+            HeightMapService.Generate(_ctx);
+
+            // 阶段 05：水源系统生成 (含平整+河流雕刻+WaterMask+WaterDistanceMap)
+            WaterService.Generate(_ctx);
+
+            // 阶段 06：坡度与可建造性分析 (BuildableMask + BlockedMask)
+            BuildableAnalysisService.Generate(_ctx);
+
+            // 阶段 10：Biome 分配 (含河流附近湿度加成)
+            BiomeAssignmentService.Generate(_ctx);
+
+            // ─── Milestone 2 ───
+
+            // 阶段 09：经营区域适宜性分析
+            ZoneSuitabilityService.Generate(_ctx);
+
+            // 阶段 11：资源生产链分布
+            ResourceScatterService.Generate(_ctx);
+
+            // 阶段 13：建筑放置规则数据生成
+            BuildingRuleService.Generate(_ctx);
+
+            // 阶段 15：Chunk 数据构建 (文档 §7.15)
+            ChunkBuildService.Generate(_ctx);
+
+            // 阶段 16：验证报告
+            ValidationService.Validate(_ctx);
+
+            // 构建 TerrainCell 网格 (兼容现有系统)
             grid = new TerrainCell[cachedWidth, cachedHeight];
-            heightMap = new float[cachedWidth, cachedHeight];
-            moistureMap = new float[cachedWidth, cachedHeight];
-
-            float elevScale = Mathf.Max(terrainData.elevationScale, cachedWidth / 3.5f);
-            float moistScale = Mathf.Max(terrainData.moistureScale, cachedWidth / 4f);
-
-            float[,] rawElev = NoiseGenerator.GenerateNoiseMap(
-                cachedWidth, cachedHeight,
-                elevScale, terrainData.elevationOctaves,
-                terrainData.elevationPersistence, terrainData.elevationLacunarity,
-                terrainData.seed, Vector2.zero);
-
-            if (terrainData.terrainSmoothness > 0f)
-                rawElev = NoiseGenerator.ApplySmoothing(rawElev, cachedWidth, cachedHeight, terrainData.terrainSmoothness);
-
-            rawElev = NoiseGenerator.ApplyBiases(rawElev, cachedWidth, cachedHeight,
-                terrainData.waterBias, terrainData.mountainBias, terrainData.flatnessBias);
-
-            float[,] rawMoist = NoiseGenerator.GenerateNoiseMap(
-                cachedWidth, cachedHeight,
-                moistScale, terrainData.moistureOctaves,
-                terrainData.moisturePersistence, terrainData.moistureLacunarity,
-                terrainData.seed + 1000, Vector2.zero);
-
             for (int y = 0; y < cachedHeight; y++)
             {
                 for (int x = 0; x < cachedWidth; x++)
                 {
-                    float elevation = rawElev[x, y];
-                    float moisture = rawMoist[x, y];
-                    if (terrainData.useFalloff)
-                        elevation = ApplyFalloff(x, y, elevation);
-                    heightMap[x, y] = elevation;
-                    moistureMap[x, y] = moisture;
+                    grid[x, y] = new TerrainCell
+                    {
+                        x = x, y = y,
+                        height = _ctx.HeightField.HeightMap[x, y],
+                        moisture = _ctx.HeightField.MoistureMap[x, y],
+                        biomeId = _ctx.HeightField.BiomeMap[x, y]
+                    };
                 }
             }
 
-            if (terrainData.riverCount > 0)
-            {
-                rivers = RiverGenerator.GenerateRivers(
-                    heightMap, cachedWidth, cachedHeight,
-                    terrainData.riverCount, terrainData.riverWidth,
-                    terrainData.seaLevel, terrainData.seed);
-            }
-            else
-                rivers = new List<List<Vector2Int>>();
-
-            FlattenStartingArea();
-
-            for (int y = 0; y < cachedHeight; y++)
-            {
-                for (int x = 0; x < cachedWidth; x++)
-                {
-                    float elevation = heightMap[x, y];
-                    float moisture = moistureMap[x, y];
-                    int biomeId = DetermineBiome(elevation, moisture);
-                    grid[x, y] = new TerrainCell { x = x, y = y, height = elevation, moisture = moisture, biomeId = biomeId };
-                }
-            }
-
-            Debug.Log("[TerrainGenerator] Generated " + cachedWidth + "x" + cachedHeight + " terrain grid.");
+            Debug.Log($"[TerrainGenerator] Generated {cachedWidth}x{cachedHeight} | " +
+                      $"Water:{_ctx.Report.WaterRatio:F1}% Buildable:{_ctx.Report.BuildableRatio:F1}% " +
+                      $"Rivers:{_ctx.HeightField.Rivers.Count} Resources:{_ctx.Resources.Nodes.Count}");
         }
 
         public void Regenerate(TerrainPreset preset, MapSize mapSize, int newSeed)
@@ -121,88 +192,28 @@ namespace GridMap.Terrain
             Generate();
         }
 
-        /// <summary>从注册表数据驱动判定地貌 ID</summary>
-        private int DetermineBiome(float elevation, float moisture)
-        {
-            if (biomeRegistry != null)
-                return biomeRegistry.DetermineBiome(elevation, moisture);
+        // ─── Mask 查询 API (文档 §7.8 语义 Mask) ───
 
-            // fallback: 如果没有注册表，返回0
-            return 0;
-        }
+        public float GetSlope(int x, int y) =>
+            InBounds(x, y) ? _ctx.HeightField.SlopeMap[x, y] : 1f;
 
-        // ─── Editing API ───
+        public int GetWaterDistance(int x, int y) =>
+            InBounds(x, y) ? _ctx.Water.WaterDistanceMap[x, y] : int.MaxValue;
 
-        public void ModifyHeight(int x, int y, float delta) { if (InBounds(x, y)) { heightMap[x, y] = Mathf.Clamp01(heightMap[x, y] + delta); UpdateCell(x, y); } }
-        public void SetHeight(int x, int y, float height) { if (InBounds(x, y)) { heightMap[x, y] = Mathf.Clamp01(height); UpdateCell(x, y); } }
-        public float GetHeight(int x, int y) => InBounds(x, y) ? heightMap[x, y] : 0f;
+        public bool IsBuildableCell(int x, int y) =>
+            InBounds(x, y) && _ctx.Masks.BuildableMask[x, y];
 
-        public void FlattenTowards(int x, int y, float targetHeight, float lerp)
-        {
-            if (!InBounds(x, y)) return;
-            heightMap[x, y] = Mathf.Lerp(heightMap[x, y], targetHeight, lerp);
-            UpdateCell(x, y);
-        }
+        public bool IsBlocked(int x, int y) =>
+            InBounds(x, y) && _ctx.Masks.BlockedMask[x, y];
 
-        public void SmoothCell(int x, int y, float lerp)
-        {
-            if (!InBounds(x, y)) return;
-            float avg = 0f; int count = 0;
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++)
-                { if (dx == 0 && dy == 0) continue; if (InBounds(x + dx, y + dy)) { avg += heightMap[x + dx, y + dy]; count++; } }
-            if (count > 0) { avg /= count; heightMap[x, y] = Mathf.Lerp(heightMap[x, y], avg, lerp); UpdateCell(x, y); }
-        }
+        public float GetFlattenCost(int x, int y) =>
+            InBounds(x, y) ? _ctx.Masks.FlattenCostMap[x, y] : 1f;
 
-        public void FloodCell(int x, int y)
-        {
-            if (!InBounds(x, y)) return;
-            heightMap[x, y] = terrainData.seaLevel - 0.05f;
-            UpdateCell(x, y);
-        }
-
-        private void UpdateCell(int x, int y)
-        {
-            float elevation = heightMap[x, y];
-            float moisture = moistureMap[x, y];
-            int biomeId = DetermineBiome(elevation, moisture);
-            grid[x, y] = new TerrainCell { x = x, y = y, height = elevation, moisture = moisture, biomeId = biomeId };
-        }
-
-        private bool InBounds(int x, int y) => grid != null && x >= 0 && x < cachedWidth && y >= 0 && y < cachedHeight;
-
-        private void FlattenStartingArea()
-        {
-            int cx = cachedWidth / 2, cy = cachedHeight / 2;
-            float r = terrainData.startingAreaRadius, targetElev = terrainData.startingAreaElevation;
-            for (int y = 0; y < cachedHeight; y++)
-            {
-                for (int x = 0; x < cachedWidth; x++)
-                {
-                    float dx = x - cx, dy = y - cy;
-                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                    if (dist < r)
-                    {
-                        float t = 1f - (dist / r);
-                        t = t * t * (3f - 2f * t);
-                        heightMap[x, y] = Mathf.Lerp(heightMap[x, y], targetElev, t);
-                        moistureMap[x, y] = Mathf.Lerp(moistureMap[x, y], 0.3f, t);
-                    }
-                }
-            }
-        }
-
-        private float ApplyFalloff(int x, int y, float elevation)
-        {
-            float dx = Mathf.Abs(x / (float)cachedWidth * 2f - 1f);
-            float dy = Mathf.Abs(y / (float)cachedHeight * 2f - 1f);
-            float d = Mathf.Max(dx, dy);
-            float falloff = Mathf.Clamp01(Mathf.Pow(d, terrainData.falloffStrength) - terrainData.falloffStart);
-            return elevation - falloff * 0.6f;
-        }
+        // ─── 兼容 API ───
 
         public int GetBiomeId(int x, int y) => InBounds(x, y) ? grid[x, y].biomeId : 0;
         public TerrainCell GetCell(int x, int y) => InBounds(x, y) ? grid[x, y] : default;
+        public float GetHeight(int x, int y) => InBounds(x, y) ? _ctx.HeightField.HeightMap[x, y] : 0f;
 
         public bool IsBuildable(int x, int y, int[] allowedBiomes)
         {
@@ -226,5 +237,65 @@ namespace GridMap.Terrain
         }
 
         public bool IsWalkable(int x, int y) => GetPathfindingCost(x, y) < 255;
+
+        // ─── 编辑 API ───
+
+        public void ModifyHeight(int x, int y, float delta)
+        {
+            if (!InBounds(x, y)) return;
+            _ctx.HeightField.HeightMap[x, y] = Mathf.Clamp01(_ctx.HeightField.HeightMap[x, y] + delta);
+            UpdateCell(x, y);
+        }
+
+        public void SetHeight(int x, int y, float height)
+        {
+            if (!InBounds(x, y)) return;
+            _ctx.HeightField.HeightMap[x, y] = Mathf.Clamp01(height);
+            UpdateCell(x, y);
+        }
+
+        public void FlattenTowards(int x, int y, float targetHeight, float lerp)
+        {
+            if (!InBounds(x, y)) return;
+            _ctx.HeightField.HeightMap[x, y] = Mathf.Lerp(_ctx.HeightField.HeightMap[x, y], targetHeight, lerp);
+            UpdateCell(x, y);
+        }
+
+        public void SmoothCell(int x, int y, float lerp)
+        {
+            if (!InBounds(x, y)) return;
+            float avg = 0f; int count = 0;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dy == 0) continue;
+                    if (InBounds(x + dx, y + dy)) { avg += _ctx.HeightField.HeightMap[x + dx, y + dy]; count++; }
+                }
+            if (count > 0)
+            {
+                avg /= count;
+                _ctx.HeightField.HeightMap[x, y] = Mathf.Lerp(_ctx.HeightField.HeightMap[x, y], avg, lerp);
+                UpdateCell(x, y);
+            }
+        }
+
+        public void FloodCell(int x, int y)
+        {
+            if (!InBounds(x, y)) return;
+            _ctx.HeightField.HeightMap[x, y] = terrainData.seaLevel - 0.05f;
+            UpdateCell(x, y);
+        }
+
+        private void UpdateCell(int x, int y)
+        {
+            float elevation = _ctx.HeightField.HeightMap[x, y];
+            float moisture = _ctx.HeightField.MoistureMap[x, y];
+            int biomeId = biomeRegistry != null
+                ? biomeRegistry.DetermineBiome(elevation, moisture)
+                : 0;
+            grid[x, y] = new TerrainCell { x = x, y = y, height = elevation, moisture = moisture, biomeId = biomeId };
+        }
+
+        private bool InBounds(int x, int y) => grid != null && x >= 0 && x < cachedWidth && y >= 0 && y < cachedHeight;
     }
 }

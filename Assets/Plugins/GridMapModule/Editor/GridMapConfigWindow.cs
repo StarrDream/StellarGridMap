@@ -9,6 +9,7 @@ using GridMap.Building;
 using GridMap.CameraController;
 using GridMap.UI;
 using GridMap.Core;
+using GridMap.Generation;
 
 namespace GridMap.Module.Editor
 {
@@ -20,12 +21,17 @@ namespace GridMap.Module.Editor
     public class GridMapConfigWindow : EditorWindow
     {
         private int currentTab = 0;
-        private readonly string[] tabNames = { "初始化", "地形", "地貌贴图", "资源", "建筑", "数据" };
-        private readonly string[] tabIcons = { "🚀", "⛰", "🎨", "🌳", "🏠", "💾" };
+        private readonly string[] tabNames = { "初始化", "地形", "地貌贴图", "资源", "建筑", "数据", "模板", "调试" };
+        private readonly string[] tabIcons = { "🚀", "⛰", "🎨", "🌳", "🏠", "💾", "📋", "🔍" };
 
         private GridMapConfigSO config;
         private Vector2 contentScroll;
         private string statusMsg = "";
+
+        // 模板
+        private WorldProfileSO worldProfile;
+        // 调试
+        private Generation.DebugOverlayView.DebugLayer debugLayer = Generation.DebugOverlayView.DebugLayer.关闭;
 
         [MenuItem("Tools/GridMap/配置工具")]
         public static void Open()
@@ -106,6 +112,8 @@ namespace GridMap.Module.Editor
                 case 3: DrawResourceTab(); break;
                 case 4: DrawBuildingTab(); break;
                 case 5: DrawDataTab(); break;
+                case 6: DrawTemplateTab(); break;
+                case 7: DrawDebugTab(); break;
             }
             EditorGUILayout.EndScrollView();
             EditorGUILayout.EndVertical();
@@ -180,6 +188,28 @@ namespace GridMap.Module.Editor
             if (config?.terrainConfig == null) { EditorGUILayout.LabelField("请先初始化"); return; }
             var tc = config.terrainConfig;
 
+            // ─── 地形预设 ───
+            EditorGUILayout.LabelField("地形预设", EditorStyles.boldLabel);
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("⛰ 山谷", GUILayout.Height(36)))
+            {
+                tc.ApplyPreset(TerrainPreset.Valley);
+                ApplyPresetAndPreview();
+            }
+            if (GUILayout.Button("🌿 平原", GUILayout.Height(36)))
+            {
+                tc.ApplyPreset(TerrainPreset.Plains);
+                ApplyPresetAndPreview();
+            }
+            if (GUILayout.Button("🌊 水世界", GUILayout.Height(36)))
+            {
+                tc.ApplyPreset(TerrainPreset.WaterWorld);
+                ApplyPresetAndPreview();
+            }
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.Space();
+
+            // ─── 地图尺寸 ───
             EditorGUILayout.LabelField("地图尺寸", EditorStyles.boldLabel);
             tc.mapSize = (MapSize)EditorGUILayout.EnumPopup("尺寸", tc.mapSize);
             if (tc.mapSize == MapSize.Custom)
@@ -191,6 +221,12 @@ namespace GridMap.Module.Editor
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("噪声", EditorStyles.boldLabel);
+            // 字符串种子：输入如 MyWorld、Adventure2024，留空则用数字种子
+            tc.seedString = EditorGUILayout.TextField("种子(字符串)", tc.seedString);
+            if (string.IsNullOrEmpty(tc.seedString))
+                tc.seed = EditorGUILayout.IntField("种子(数字)", tc.seed);
+            else
+                EditorGUILayout.LabelField($"有效种子: {tc.effectiveSeed}", EditorStyles.miniLabel);
             tc.elevationScale = EditorGUILayout.FloatField("海拔缩放", tc.elevationScale);
             tc.elevationOctaves = EditorGUILayout.IntSlider("倍频", tc.elevationOctaves, 1, 8);
             tc.terrainSmoothness = EditorGUILayout.Slider("平滑度", tc.terrainSmoothness, 0, 1);
@@ -209,6 +245,9 @@ namespace GridMap.Module.Editor
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("河流与资源", EditorStyles.boldLabel);
             tc.riverCount = EditorGUILayout.IntSlider("河流数量", tc.riverCount, 0, 8);
+            tc.riverWidth = EditorGUILayout.IntSlider("河道宽度", tc.riverWidth, 1, 3);
+            tc.riverMinLengthMultiplier = EditorGUILayout.Slider("最小长度倍率", tc.riverMinLengthMultiplier, 0.5f, 3f);
+            tc.riverMeanderStrength = EditorGUILayout.Slider("蜿蜒强度", tc.riverMeanderStrength, 0.3f, 0.8f);
             tc.startingAreaRadius = EditorGUILayout.Slider("起始区域", tc.startingAreaRadius, 3, 30);
             tc.resourceDensity = EditorGUILayout.Slider("资源密度", tc.resourceDensity, 0, 1);
 
@@ -732,6 +771,29 @@ namespace GridMap.Module.Editor
                 AssetDatabase.CreateAsset(config.biomeRegistry, BasePath + "/BiomeRegistry.asset");
             }
 
+            // 资源类型注册表
+            if (config.resourceTypeRegistry == null)
+            {
+                config.resourceTypeRegistry = TypeDefRegistrySO.CreateDefault(
+                    ("树木", new Color(0.18f, 0.42f, 0.15f)),
+                    ("石头", new Color(0.55f, 0.52f, 0.48f))
+                );
+                AssetDatabase.CreateAsset(config.resourceTypeRegistry, BasePath + "/ResourceTypeRegistry.asset");
+            }
+
+            // 建筑分类注册表
+            if (config.buildingCategoryRegistry == null)
+            {
+                config.buildingCategoryRegistry = TypeDefRegistrySO.CreateDefault(
+                    ("住房", new Color(0.72f, 0.50f, 0.28f)),
+                    ("食物", new Color(0.55f, 0.78f, 0.20f)),
+                    ("生产", new Color(0.38f, 0.25f, 0.12f)),
+                    ("仓库", new Color(0.50f, 0.50f, 0.56f)),
+                    ("装饰", new Color(0.25f, 0.55f, 0.85f))
+                );
+                AssetDatabase.CreateAsset(config.buildingCategoryRegistry, BasePath + "/BuildingCategoryRegistry.asset");
+            }
+
             if (config.biomeTextureConfig == null)
             {
                 config.biomeTextureConfig = CreateInstance<BiomeTextureConfigSO>();
@@ -798,10 +860,18 @@ namespace GridMap.Module.Editor
             var terrainGO = new GameObject("Terrain");
             terrainGO.AddComponent<MeshFilter>(); terrainGO.AddComponent<MeshRenderer>(); terrainGO.AddComponent<MeshCollider>();
             var terrainMesh = terrainGO.AddComponent<TerrainMeshGenerator>();
+            var tmSO = new SerializedObject(terrainMesh);
+            tmSO.FindProperty("biomeRegistry").objectReferenceValue = config.biomeRegistry;
+            tmSO.FindProperty("seaLevel").floatValue = config.terrainConfig.seaLevel;
+            tmSO.FindProperty("heightScale").floatValue = config.terrainConfig.heightScale;
+            tmSO.ApplyModifiedProperties();
 
             var genGO = new GameObject("TerrainGenerator");
             var gen = genGO.AddComponent<TerrainGenerator>();
-            var genSO = new SerializedObject(gen); genSO.FindProperty("terrainData").objectReferenceValue = config.terrainConfig; genSO.ApplyModifiedProperties();
+            var genSO = new SerializedObject(gen);
+            genSO.FindProperty("terrainData").objectReferenceValue = config.terrainConfig;
+            genSO.FindProperty("biomeRegistry").objectReferenceValue = config.biomeRegistry;
+            genSO.ApplyModifiedProperties();
 
             var teGO = new GameObject("TerrainEditor");
             var te = teGO.AddComponent<TerrainEditor>();
@@ -848,6 +918,7 @@ namespace GridMap.Module.Editor
             var gmGO = new GameObject("GameManager");
             var gm = gmGO.AddComponent<GameManager>();
             var gmSO = new SerializedObject(gm);
+            gmSO.FindProperty("config").objectReferenceValue = config;
             gmSO.FindProperty("terrainData").objectReferenceValue = config.terrainConfig;
             gmSO.FindProperty("terrainGenerator").objectReferenceValue = gen;
             gmSO.FindProperty("terrainMesh").objectReferenceValue = terrainMesh;
@@ -863,6 +934,153 @@ namespace GridMap.Module.Editor
             statusMsg = "✅ 场景已创建并保存";
         }
 
+        // ════════ Tab 6: 模板 ════════
+
+        private void DrawTemplateTab()
+        {
+            EditorGUILayout.LabelField("世界模板", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox(
+                "选择模板快速切换世界风格。每个模板预配置地形参数、资源分布、建筑规则。\n" +
+                "模板不影响已生成的地图，点击「应用并生成」生效。", MessageType.Info);
+            EditorGUILayout.Space();
+
+            // 模板选择
+            WorldProfileSO.TemplateType selectedTemplate = WorldProfileSO.TemplateType.自定义;
+            if (worldProfile != null) selectedTemplate = worldProfile.templateType;
+            selectedTemplate = (WorldProfileSO.TemplateType)EditorGUILayout.EnumPopup("模板类型", selectedTemplate);
+            EditorGUILayout.Space();
+
+            // 模板描述
+            string desc = selectedTemplate switch
+            {
+                WorldProfileSO.TemplateType.荒野生存 => "森林比例高，水源中等偏少，基础资源靠近出生区，稀有资源远离出生区，危险区逐渐增强",
+                WorldProfileSO.TemplateType.岛屿生存 => "海岸明显，淡水稀缺，可建造区集中，椰树/石头/鱼类资源，风暴/洪水风险",
+                WorldProfileSO.TemplateType.殖民地经营 => "平原比例高，农业适宜区明显，矿区较远，道路候选清晰，扩张区明显",
+                WorldProfileSO.TemplateType.工业经营 => "矿物资源丰富，水源和物流重要，工业区适宜性高，住宅区远离污染",
+                WorldProfileSO.TemplateType.农场经营 => "地形平缓，水源充足，土壤肥力分布明显，耕地区和建筑区清晰",
+                _ => "自定义参数，不使用预设模板",
+            };
+            EditorGUILayout.HelpBox(desc, MessageType.Info);
+            EditorGUILayout.Space();
+
+            // 管线阶段开关
+            EditorGUILayout.LabelField("管线阶段", EditorStyles.boldLabel);
+            if (worldProfile != null)
+            {
+                var p = worldProfile.pipeline;
+                p.heightGeneration = EditorGUILayout.Toggle("高度生成", p.heightGeneration);
+                p.waterGeneration = EditorGUILayout.Toggle("水源生成", p.waterGeneration);
+                p.buildableAnalysis = EditorGUILayout.Toggle("可建造分析", p.buildableAnalysis);
+                p.zoneSuitability = EditorGUILayout.Toggle("区域适宜性", p.zoneSuitability);
+                p.resourceScatter = EditorGUILayout.Toggle("资源散布", p.resourceScatter);
+                p.chunkBuild = EditorGUILayout.Toggle("Chunk构建", p.chunkBuild);
+                EditorGUILayout.Space();
+            }
+
+            // 创建/加载 WorldProfile
+            EditorGUILayout.LabelField("模板资产", EditorStyles.boldLabel);
+            worldProfile = (WorldProfileSO)EditorGUILayout.ObjectField("WorldProfile", worldProfile, typeof(WorldProfileSO), false);
+
+            EditorGUILayout.BeginHorizontal();
+            if (GUILayout.Button("创建默认模板", GUILayout.Height(28)))
+            {
+                EnsureDir(BasePath);
+                worldProfile = CreateSO<WorldProfileSO>(BasePath + "/WorldProfile.asset");
+                worldProfile.terrainConfig = config.terrainConfig;
+                worldProfile.biomeRegistry = config.biomeRegistry;
+                worldProfile.resources = config.resources;
+                worldProfile.buildings = config.buildings;
+                EditorUtility.SetDirty(worldProfile);
+                AssetDatabase.SaveAssets();
+                statusMsg = "✅ WorldProfile 已创建";
+            }
+            if (GUILayout.Button("应用模板并生成", GUILayout.Height(28)))
+            {
+                if (worldProfile == null) { statusMsg = "❌ 请先创建或选择 WorldProfile"; return; }
+                worldProfile.ApplyTemplate(selectedTemplate);
+                EditorUtility.SetDirty(worldProfile);
+                AssetDatabase.SaveAssets();
+                GenerateTerrainPreview();
+                statusMsg = "✅ 模板已应用并生成预览";
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+
+        // ════════ Tab 7: 调试 ════════
+
+        private void DrawDebugTab()
+        {
+            EditorGUILayout.LabelField("调试图层", EditorStyles.boldLabel);
+            EditorGUILayout.HelpBox(
+                "选择调试图层在 Game View 左下角显示。运行时可用。\n" +
+                "需要场景中有 DebugOverlayView 组件（自动添加）。", MessageType.Info);
+            EditorGUILayout.Space();
+
+            debugLayer = (DebugOverlayView.DebugLayer)EditorGUILayout.EnumPopup("图层", debugLayer);
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("图层说明", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("HeightMap: 高度灰度图", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("SlopeMap: 坡度热力图（亮=陡）", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("WaterMask: 水域蓝色/陆地灰白", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("WaterDistance: 距水距离渐变", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("BuildableMask: 可建造绿/不可建造红", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("BiomeMap: 地貌颜色图", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("ZoneSuitability: 住宅红/农业绿/工业蓝", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("ResourceDensity: 资源密度绿", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("BuildingSuitability: 建筑适宜黄", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("ChunkBoundary: Chunk边界红线", EditorStyles.miniLabel);
+
+            EditorGUILayout.Space();
+            if (GUILayout.Button("应用到场景", GUILayout.Height(30)))
+            {
+                var overlay = FindObjectOfType<DebugOverlayView>();
+                if (overlay == null)
+                {
+                    var go = new GameObject("DebugOverlay");
+                    overlay = go.AddComponent<DebugOverlayView>();
+                    UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
+                        UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene());
+                }
+                overlay.SetLayer(debugLayer);
+                statusMsg = debugLayer == DebugOverlayView.DebugLayer.关闭
+                    ? "调试图已关闭" : "✅ 调试图层: " + debugLayer;
+            }
+
+            // 生成报告
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("生成报告", EditorStyles.boldLabel);
+            var gen = FindObjectOfType<TerrainGenerator>();
+            if (gen != null && gen.IsGenerated)
+            {
+                var report = gen.Report;
+                EditorGUILayout.LabelField("种子: " + report.WorldSeed);
+                EditorGUILayout.LabelField("尺寸: " + report.Width + "x" + report.Height);
+                EditorGUILayout.LabelField("水域: " + report.WaterRatio.ToString("F1") + "% (" + report.WaterCells + " 格)");
+                EditorGUILayout.LabelField("可建造: " + report.BuildableRatio.ToString("F1") + "% (" + report.BuildableCells + " 格)");
+                EditorGUILayout.LabelField("阻挡: " + report.BlockedCells + " 格");
+                EditorGUILayout.LabelField("河流: " + report.RiverCells + " 格");
+                EditorGUILayout.LabelField("Chunk: " + report.ChunkCount + " 个 (" + report.ChunkSize + " 格/块)");
+                EditorGUILayout.LabelField("资源节点: " + (gen.Resources?.Nodes.Count ?? 0));
+                EditorGUILayout.LabelField("警告: " + report.Warnings.Count + " 错误: " + report.Errors.Count);
+                if (report.HasWarnings)
+                    foreach (var w in report.Warnings)
+                        EditorGUILayout.HelpBox("⚠ " + w, MessageType.Warning);
+                if (report.HasErrors)
+                    foreach (var e in report.Errors)
+                        EditorGUILayout.HelpBox("❌ " + e, MessageType.Error);
+            }
+            else
+                EditorGUILayout.LabelField("请先生成地形");
+        }
+
+        private void ApplyPresetAndPreview()
+        {
+            EditorUtility.SetDirty(config.terrainConfig);
+            AssetDatabase.SaveAssets();
+            GenerateTerrainPreview();
+        }
+
         private void GenerateTerrainPreview()
         {
             if (config?.terrainConfig == null) { statusMsg = "❌ 请先初始化"; return; }
@@ -871,6 +1089,14 @@ namespace GridMap.Module.Editor
             if (gen == null || mesh == null) { statusMsg = "❌ 未找到场景对象，请先初始化场景"; return; }
             var field = typeof(TerrainGenerator).GetField("terrainData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             field?.SetValue(gen, config.terrainConfig);
+            var brField = typeof(TerrainGenerator).GetField("biomeRegistry", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            brField?.SetValue(gen, config.biomeRegistry);
+            var meshBrField = typeof(TerrainMeshGenerator).GetField("biomeRegistry", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            meshBrField?.SetValue(mesh, config.biomeRegistry);
+            var meshSlField = typeof(TerrainMeshGenerator).GetField("seaLevel");
+            meshSlField?.SetValue(mesh, config.terrainConfig.seaLevel);
+            var meshHsField = typeof(TerrainMeshGenerator).GetField("heightScale");
+            meshHsField?.SetValue(mesh, config.terrainConfig.heightScale);
             gen.Generate();
             mesh.GenerateMesh(gen.Grid, gen.Width, gen.Height, config.terrainConfig.seed);
             var camCtrl = Camera.main?.GetComponent<TopDownCameraController>();

@@ -111,10 +111,12 @@ namespace GridMap.Terrain
 
         /// <summary>
         /// Apply distribution biases: shift water level, mountain level, and flatten terrain.
+        /// flatnessBias pulls terrain toward just above seaLevel for gentle shorelines.
         /// </summary>
         public static float[,] ApplyBiases(float[,] noiseMap, int width, int height,
-            float waterBias, float mountainBias, float flatnessBias)
+            float waterBias, float mountainBias, float flatnessBias, float seaLevel)
         {
+            float flatnessTarget = seaLevel + 0.18f;
             float[,] result = new float[width, height];
 
             for (int y = 0; y < height; y++)
@@ -127,13 +129,13 @@ namespace GridMap.Terrain
                     h -= waterBias;
 
                     // Mountain bias: push high terrain higher, low terrain lower
-                    if (h > 0.5f)
-                        h += mountainBias * (h - 0.5f) * 2f;
+                    if (h > flatnessTarget)
+                        h += mountainBias * (h - flatnessTarget) * 2f;
                     else
-                        h -= mountainBias * (0.5f - h) * 0.5f;
+                        h -= mountainBias * (flatnessTarget - h) * 0.5f;
 
-                    // Flatness bias: pull terrain toward 0.5 (flat)
-                    h = Mathf.Lerp(h, 0.5f, flatnessBias * 0.3f);
+                    // Flatness bias: pull terrain toward just above sea level
+                    h = Mathf.Lerp(h, flatnessTarget, flatnessBias);
 
                     result[x, y] = Mathf.Clamp01(h);
                 }

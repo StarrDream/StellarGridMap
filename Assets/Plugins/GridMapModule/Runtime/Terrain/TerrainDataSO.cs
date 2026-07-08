@@ -10,6 +10,10 @@ namespace GridMap.Terrain
         public int customWidth = 256;
         public int customHeight = 256;
 
+        [Header("世界高度")]
+        [Tooltip("高程值乘以此系数得到世界 Y 坐标。平原用低值，山区用高值")]
+        public float heightScale = 18f;
+
         [Header("噪声参数")]
         public float elevationScale = 35f;
         [Range(1, 8)] public int elevationOctaves = 5;
@@ -29,6 +33,8 @@ namespace GridMap.Terrain
         [Range(0, 1f)] public float flatnessBias = 0f;
 
         [Header("种子")]
+        [Tooltip("字符串种子，留空则使用数字 seed。输入如 MyWorld、Adventure2024 等")]
+        public string seedString = "";
         public int seed = 1337;
 
         [Header("衰减")]
@@ -42,6 +48,12 @@ namespace GridMap.Terrain
         [Header("河流")]
         [Range(0, 8)] public int riverCount = 2;
         [Range(1, 3)] public int riverWidth = 1;
+        [Range(0.5f, 3f)]
+        [Tooltip("河流路径最小长度倍率。1.0=地图边长，0.5=半边长，2.0=两倍边长。蜿蜒越大河流越长")]
+        public float riverMinLengthMultiplier = 1f;
+        [Range(0.3f, 0.8f)]
+        [Tooltip("河道蜿蜒强度（占地图短边比例）。越大越弯曲")]
+        public float riverMeanderStrength = 0.5f;
 
         [Header("起始区域")]
         [Range(3, 30)] public float startingAreaRadius = 10f;
@@ -52,6 +64,10 @@ namespace GridMap.Terrain
 
         public int mapWidth => GetMapWidth();
         public int mapHeight => GetMapHeight();
+
+        /// <summary>有效种子：如果 seedString 非空则用字符串哈希，否则用数字 seed</summary>
+        public int effectiveSeed =>
+            string.IsNullOrEmpty(seedString) ? seed : seedString.GetHashCode();
 
         public int GetMapWidth() => mapSize switch
         {
@@ -67,28 +83,34 @@ namespace GridMap.Terrain
             switch (preset)
             {
                 case TerrainPreset.Valley:
-                    elevationScale = 35f; elevationOctaves = 4; elevationPersistence = 0.40f; elevationLacunarity = 2f;
-                    terrainSmoothness = 0.4f; seaLevel = 0.20f; useFalloff = false; riverCount = 2;
-                    waterBias = 0f; mountainBias = 0f; flatnessBias = 0.1f; break;
+                    heightScale = 18f; elevationScale = 35f; elevationOctaves = 4; elevationPersistence = 0.35f; elevationLacunarity = 2f;
+                    terrainSmoothness = 0.5f; seaLevel = 0.20f; useFalloff = false; riverCount = 2;
+                    riverMinLengthMultiplier = 1.2f; riverMeanderStrength = 0.55f;
+                    waterBias = 0f; mountainBias = -0.05f; flatnessBias = 0.3f; break;
                 case TerrainPreset.Plains:
-                    elevationScale = 55f; elevationOctaves = 3; elevationPersistence = 0.30f; elevationLacunarity = 1.8f;
-                    terrainSmoothness = 0.6f; seaLevel = 0.12f; useFalloff = false; riverCount = 1;
-                    waterBias = -0.1f; mountainBias = -0.1f; flatnessBias = 0.3f; break;
+                    heightScale = 8f; elevationScale = 15f; elevationOctaves = 2; elevationPersistence = 0.15f; elevationLacunarity = 1.5f;
+                    terrainSmoothness = 0.85f; seaLevel = 0.18f; useFalloff = false; riverCount = 1;
+                    riverMinLengthMultiplier = 1.0f; riverMeanderStrength = 0.45f;
+                    waterBias = -0.03f; mountainBias = -0.1f; flatnessBias = 0.85f; break;
                 case TerrainPreset.WaterWorld:
-                    elevationScale = 30f; elevationOctaves = 4; elevationPersistence = 0.42f; elevationLacunarity = 2f;
+                    heightScale = 18f; elevationScale = 30f; elevationOctaves = 4; elevationPersistence = 0.42f; elevationLacunarity = 2f;
                     terrainSmoothness = 0.3f; seaLevel = 0.42f; useFalloff = true; falloffStrength = 2.5f; falloffStart = 0.28f; riverCount = 0;
+                    riverMinLengthMultiplier = 1f; riverMeanderStrength = 0.5f;
                     waterBias = 0.2f; mountainBias = -0.1f; flatnessBias = 0f; break;
                 case TerrainPreset.Islands:
-                    elevationScale = 28f; elevationOctaves = 4; elevationPersistence = 0.40f; elevationLacunarity = 2f;
+                    heightScale = 18f; elevationScale = 28f; elevationOctaves = 4; elevationPersistence = 0.40f; elevationLacunarity = 2f;
                     terrainSmoothness = 0.3f; seaLevel = 0.35f; useFalloff = true; falloffStrength = 2.2f; falloffStart = 0.26f; riverCount = 0;
+                    riverMinLengthMultiplier = 1f; riverMeanderStrength = 0.5f;
                     waterBias = 0.1f; mountainBias = 0f; flatnessBias = 0f; break;
                 case TerrainPreset.Mountains:
-                    elevationScale = 25f; elevationOctaves = 5; elevationPersistence = 0.45f; elevationLacunarity = 2.2f;
+                    heightScale = 22f; elevationScale = 25f; elevationOctaves = 5; elevationPersistence = 0.45f; elevationLacunarity = 2.2f;
                     terrainSmoothness = 0.2f; seaLevel = 0.16f; useFalloff = false; riverCount = 3;
+                    riverMinLengthMultiplier = 1.5f; riverMeanderStrength = 0.6f;
                     waterBias = -0.1f; mountainBias = 0.2f; flatnessBias = 0f; break;
                 case TerrainPreset.Continental:
-                    elevationScale = 40f; elevationOctaves = 5; elevationPersistence = 0.42f; elevationLacunarity = 2f;
+                    heightScale = 18f; elevationScale = 40f; elevationOctaves = 5; elevationPersistence = 0.42f; elevationLacunarity = 2f;
                     terrainSmoothness = 0.35f; seaLevel = 0.22f; useFalloff = true; falloffStrength = 3.5f; falloffStart = 0.40f; riverCount = 2;
+                    riverMinLengthMultiplier = 1.2f; riverMeanderStrength = 0.5f;
                     waterBias = 0f; mountainBias = 0.05f; flatnessBias = 0.1f; break;
             }
         }
