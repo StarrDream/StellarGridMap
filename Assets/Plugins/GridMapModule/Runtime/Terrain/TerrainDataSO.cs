@@ -83,11 +83,11 @@ namespace GridMap.Terrain
             switch (preset)
             {
                 case TerrainPreset.Valley:
-                    // 四周高山，中间平坦谷底 — 不用 falloff, 靠 flatness+mountainBias 实现
-                    heightScale = 14f; elevationScale = 28f; elevationOctaves = 3; elevationPersistence = 0.30f; elevationLacunarity = 2f;
-                    terrainSmoothness = 0.6f; seaLevel = 0.18f; useFalloff = false; riverCount = 2;
+                    // 四周山峦环绕，中间平坦谷底 — 低 flatness 让边缘保留山势，HeightMapService 做中心平坦+边缘提升
+                    heightScale = 18f; elevationScale = 28f; elevationOctaves = 3; elevationPersistence = 0.30f; elevationLacunarity = 2f;
+                    terrainSmoothness = 0.55f; seaLevel = 0.18f; useFalloff = false; riverCount = 2;
                     riverMinLengthMultiplier = 1.2f; riverMeanderStrength = 0.55f;
-                    waterBias = 0f; mountainBias = 0.15f; flatnessBias = 0.55f; break;
+                    waterBias = 0f; mountainBias = 0.25f; flatnessBias = 0.2f; break;
                 case TerrainPreset.Plains:
                     // 几乎全平，只有极小起伏 — 超低 heightScale + 超高 flatness
                     heightScale = 4f; elevationScale = 12f; elevationOctaves = 2; elevationPersistence = 0.12f; elevationLacunarity = 1.5f;

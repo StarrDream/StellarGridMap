@@ -16,24 +16,24 @@ MonoBehaviour:
   customWidth: 256
   customHeight: 256
   heightScale: 18
-  elevationScale: 35
-  elevationOctaves: 4
-  elevationPersistence: 0.35
+  elevationScale: 28
+  elevationOctaves: 3
+  elevationPersistence: 0.3
   elevationLacunarity: 2
-  terrainSmoothness: 0.5
+  terrainSmoothness: 0.55
   moistureScale: 28
   moistureOctaves: 3
   moisturePersistence: 0.5
   moistureLacunarity: 2
   waterBias: 0
-  mountainBias: -0.05
-  flatnessBias: 0.3
-  seedString: 2134
+  mountainBias: 0.25
+  flatnessBias: 0.2
+  seedString: 124
   seed: 1337
   useFalloff: 0
-  falloffStrength: 2.2
-  falloffStart: 0.26
-  seaLevel: 0.2
+  falloffStrength: 0.8
+  falloffStart: 0.45
+  seaLevel: 0.18
   riverCount: 2
   riverWidth: 1
   riverMinLengthMultiplier: 1.2

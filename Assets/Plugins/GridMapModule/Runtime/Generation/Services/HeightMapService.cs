@@ -42,7 +42,7 @@ namespace GridMap.Generation
 
             // 写入 HeightMap + 衰减 + 中心平坦权重
             int cx = ctx.Width / 2, cy = ctx.Height / 2;
-            float centerRadius = Mathf.Min(ctx.Width, ctx.Height) * 0.35f;
+            float centerRadius = Mathf.Min(ctx.Width, ctx.Height) * 0.45f;
             for (int y = 0; y < ctx.Height; y++)
             {
                 for (int x = 0; x < ctx.Width; x++)
@@ -57,11 +57,19 @@ namespace GridMap.Generation
                     float distToCenter = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
                     float centerWeight = Mathf.Clamp01(1f - distToCenter / centerRadius);
                     centerWeight = centerWeight * centerWeight * (3f - 2f * centerWeight); // smoothstep
-                    // 中心拉向 flatnessTarget，边缘保留原始高度
+                    // 中心拉向 flatnessTarget，中心区域几乎完全平坦
                     float flatTarget = tc.seaLevel + 0.15f;
-                    elevation = Mathf.Lerp(elevation, flatTarget, centerWeight * 0.7f);
+                    elevation = Mathf.Lerp(elevation, flatTarget, centerWeight * 0.92f);
 
-                    hf.HeightMap[x, y] = elevation;
+                    // 边缘提升：距中心越远，高度越高（形成山峦环绕）
+                    float edgeWeight = 1f - centerWeight;
+                    if (tc.mountainBias > 0.05f)
+                    {
+                        float edgeBoost = edgeWeight * edgeWeight * tc.mountainBias;
+                        elevation += edgeBoost * 0.6f;
+                    }
+
+                    hf.HeightMap[x, y] = Mathf.Clamp01(elevation);
                     hf.MoistureMap[x, y] = moisture;
                 }
             }
