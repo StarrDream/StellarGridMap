@@ -40,7 +40,9 @@ namespace GridMap.Generation
                 tc.moisturePersistence, tc.moistureLacunarity,
                 ctx.GetStageSeed("Moisture"), Vector2.zero);
 
-            // 写入 HeightMap + 衰减
+            // 写入 HeightMap + 衰减 + 中心平坦权重
+            int cx = ctx.Width / 2, cy = ctx.Height / 2;
+            float centerRadius = Mathf.Min(ctx.Width, ctx.Height) * 0.35f;
             for (int y = 0; y < ctx.Height; y++)
             {
                 for (int x = 0; x < ctx.Width; x++)
@@ -50,6 +52,15 @@ namespace GridMap.Generation
                     if (tc.useFalloff)
                         elevation = ApplyFalloff(x, y, elevation, ctx.Width, ctx.Height,
                             tc.falloffStrength, tc.falloffStart);
+
+                    // 中心平坦权重：距中心越近，地形越平
+                    float distToCenter = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                    float centerWeight = Mathf.Clamp01(1f - distToCenter / centerRadius);
+                    centerWeight = centerWeight * centerWeight * (3f - 2f * centerWeight); // smoothstep
+                    // 中心拉向 flatnessTarget，边缘保留原始高度
+                    float flatTarget = tc.seaLevel + 0.15f;
+                    elevation = Mathf.Lerp(elevation, flatTarget, centerWeight * 0.7f);
+
                     hf.HeightMap[x, y] = elevation;
                     hf.MoistureMap[x, y] = moisture;
                 }

@@ -83,15 +83,17 @@ namespace GridMap.Terrain
             switch (preset)
             {
                 case TerrainPreset.Valley:
-                    heightScale = 18f; elevationScale = 35f; elevationOctaves = 4; elevationPersistence = 0.35f; elevationLacunarity = 2f;
-                    terrainSmoothness = 0.5f; seaLevel = 0.20f; useFalloff = false; riverCount = 2;
+                    // 四周高山，中间平坦谷底 — 不用 falloff, 靠 flatness+mountainBias 实现
+                    heightScale = 14f; elevationScale = 28f; elevationOctaves = 3; elevationPersistence = 0.30f; elevationLacunarity = 2f;
+                    terrainSmoothness = 0.6f; seaLevel = 0.18f; useFalloff = false; riverCount = 2;
                     riverMinLengthMultiplier = 1.2f; riverMeanderStrength = 0.55f;
-                    waterBias = 0f; mountainBias = -0.05f; flatnessBias = 0.3f; break;
+                    waterBias = 0f; mountainBias = 0.15f; flatnessBias = 0.55f; break;
                 case TerrainPreset.Plains:
-                    heightScale = 8f; elevationScale = 15f; elevationOctaves = 2; elevationPersistence = 0.15f; elevationLacunarity = 1.5f;
-                    terrainSmoothness = 0.85f; seaLevel = 0.18f; useFalloff = false; riverCount = 1;
+                    // 几乎全平，只有极小起伏 — 超低 heightScale + 超高 flatness
+                    heightScale = 4f; elevationScale = 12f; elevationOctaves = 2; elevationPersistence = 0.12f; elevationLacunarity = 1.5f;
+                    terrainSmoothness = 0.9f; seaLevel = 0.20f; useFalloff = false; riverCount = 1;
                     riverMinLengthMultiplier = 1.0f; riverMeanderStrength = 0.45f;
-                    waterBias = -0.03f; mountainBias = -0.1f; flatnessBias = 0.85f; break;
+                    waterBias = -0.02f; mountainBias = -0.05f; flatnessBias = 0.95f; break;
                 case TerrainPreset.WaterWorld:
                     heightScale = 18f; elevationScale = 30f; elevationOctaves = 4; elevationPersistence = 0.42f; elevationLacunarity = 2f;
                     terrainSmoothness = 0.3f; seaLevel = 0.42f; useFalloff = true; falloffStrength = 2.5f; falloffStart = 0.28f; riverCount = 0;
