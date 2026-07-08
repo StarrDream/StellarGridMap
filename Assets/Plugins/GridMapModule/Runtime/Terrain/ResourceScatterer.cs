@@ -139,11 +139,10 @@ namespace GridMap.Terrain
 
             // 使用 typeId 决定 mesh/material (默认: typeId 1=树木, 2=石头)
             // 无预制体时用程序化 mesh。有 prefab 的资源直接实例化预制体。
-            // 程序化 mesh 选择：typeId 为偶数用石头，奇数用树木（可扩展）
-            // 开发者应优先使用预制体自定义外观
+            // 程序化 mesh 类型由 ResourceNodeSO.proceduralMeshType 决定
             Mesh mesh = treeMesh;
             Material mat = treeMat;
-            if (res.typeId % 2 == 0) { mesh = stoneMesh; mat = stoneMat; }
+            if (res.proceduralMeshType == 1) { mesh = stoneMesh; mat = stoneMat; }
 
             for (int y = 0; y < h; y++)
             {

@@ -19,6 +19,8 @@ namespace GridMap.Terrain
 
         [Header("视觉")]
         public GameObject prefab;
+        [Tooltip("无预制体时使用的程序化模型类型: 0=树木, 1=石头")]
+        public int proceduralMeshType = 0;
         public Color primaryColor = Color.white;
         public Color secondaryColor = Color.gray;
         public float minHeight = 0.8f;

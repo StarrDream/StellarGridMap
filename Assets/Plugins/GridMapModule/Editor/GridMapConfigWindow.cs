@@ -382,6 +382,7 @@ namespace GridMap.Module.Editor
                 r.displayName = EditorGUILayout.TextField("名称", r.displayName);
                 DrawTypeSelector("资源类型", ref r.typeId, reg);
                 r.prefab = (GameObject)EditorGUILayout.ObjectField("预制体", r.prefab, typeof(GameObject), false);
+                r.proceduralMeshType = EditorGUILayout.IntPopup("程序化模型", r.proceduralMeshType, new[] { "树木", "石头" }, new[] { 0, 1 });
                 r.density = EditorGUILayout.Slider("密度", r.density, 0, 1);
                 r.primaryColor = EditorGUILayout.ColorField("主色", r.primaryColor);
                 r.minHeight = EditorGUILayout.FloatField("最小高度", r.minHeight);
