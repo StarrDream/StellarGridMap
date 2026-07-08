@@ -18,7 +18,7 @@ MonoBehaviour:
   density: 0.04
   minClusterSize: 1
   maxClusterSize: 5
-  prefab: {fileID: 4962726465992193015, guid: 9d2f095964b1a1b4b92536795e04c6f3, type: 3}
+  prefab: {fileID: 247892806692554495, guid: 9d2f095964b1a1b4b92536795e04c6f3, type: 3}
   proceduralMeshType: 0
   primaryColor: {r: 0.55, g: 0.52, b: 0.48, a: 1}
   secondaryColor: {r: 0.5, g: 0.5, b: 0.5, a: 1}

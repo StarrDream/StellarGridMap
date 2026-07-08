@@ -20,7 +20,7 @@ MonoBehaviour:
   requiredBiomes: 020000000300000004000000
   forbiddenBiomes: 01000000
   maxSlopeDiff: 1.2
-  prefab: {fileID: 7359865093446654437, guid: 7b3c3531e5625ca41979d2177ba5bae6, type: 3}
+  prefab: {fileID: 6937826494917617152, guid: 7b3c3531e5625ca41979d2177ba5bae6, type: 3}
   color: {r: 0.42, g: 0.3, b: 0.15, a: 1}
   height: 1.5
   validColor: {r: 0, g: 1, b: 0, a: 0.4}
