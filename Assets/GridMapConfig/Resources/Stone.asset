@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   typeId: 2
   displayName: "\u77F3\u5934"
-  validBiomes: 030000000400000006000000
+  validBiomes: 060000000300000004000000
   density: 0.04
   minClusterSize: 1
   maxClusterSize: 5
