@@ -28,11 +28,11 @@ MonoBehaviour:
   waterBias: 0
   mountainBias: -0.05
   flatnessBias: 0.3
-  seedString: 
+  seedString: 2134
   seed: 1337
   useFalloff: 0
-  falloffStrength: 2.5
-  falloffStart: 0.28
+  falloffStrength: 2.2
+  falloffStart: 0.26
   seaLevel: 0.2
   riverCount: 2
   riverWidth: 1

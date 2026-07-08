@@ -5,8 +5,7 @@ using GridMap.Terrain;
 namespace GridMap.Building
 {
     /// <summary>
-    /// 3D grid-based building placement using raycast on terrain mesh.
-    /// Places 3D building GameObjects with ghost preview.
+    /// 3D grid-based building placement with ghost preview and terrain flattening.
     /// </summary>
     public class GridBuildingSystem : MonoBehaviour
     {
@@ -21,6 +20,10 @@ namespace GridMap.Building
         [Header("Building Parent")]
         [SerializeField] private Transform buildingParent;
 
+        [Header("Placement FX")]
+        [SerializeField] private float dropAnimationDuration = 0.35f;
+        [SerializeField] private float dropHeight = 3f;
+
         private BuildingDataSO currentBuilding;
         private Vector2Int currentSize;
         private Vector2Int currentGridPos;
@@ -32,6 +35,7 @@ namespace GridMap.Building
 
         private readonly HashSet<Vector2Int> occupiedCells = new HashSet<Vector2Int>();
         private readonly Dictionary<Vector2Int, GameObject> placedBuildings = new Dictionary<Vector2Int, GameObject>();
+        private readonly Dictionary<Vector2Int, float> originalHeights = new Dictionary<Vector2Int, float>();
 
         public bool IsPlacing => isPlacing;
         public BuildingDataSO[] AvailableBuildings => availableBuildings;
@@ -59,7 +63,6 @@ namespace GridMap.Building
                     ? new Vector2Int(currentBuilding.size.y, currentBuilding.size.x)
                     : new Vector2Int(currentBuilding.size.x, currentBuilding.size.y);
                 RebuildGhost();
-                Debug.Log($"[GridBuildingSystem] 旋转: isRotated={isRotated}, currentSize={currentSize}");
             }
         }
 
@@ -90,18 +93,12 @@ namespace GridMap.Building
         private Vector2Int? RaycastGridFromMouse()
         {
             Ray ray = mainCamera.ScreenPointToRay(Input.mousePosition);
-
-            // Try mesh collider on terrain
             if (terrainMesh != null)
             {
                 var collider = terrainMesh.GetComponent<MeshCollider>();
                 if (collider != null && collider.Raycast(ray, out RaycastHit hit, 500f))
-                {
                     return terrainMesh.WorldToGrid(hit.point);
-                }
             }
-
-            // Fallback: raycast against XZ plane at y=0
             float planeY = 0f;
             float t = (planeY - ray.origin.y) / ray.direction.y;
             if (t > 0 && t < 500f)
@@ -109,7 +106,6 @@ namespace GridMap.Building
                 Vector3 point = ray.origin + ray.direction * t;
                 return terrainMesh.WorldToGrid(point);
             }
-
             return null;
         }
 
@@ -125,20 +121,30 @@ namespace GridMap.Building
             Color c = valid ? currentBuilding.validColor : currentBuilding.invalidColor;
             foreach (var mr in ghostRenderers)
             {
-                if (mr != null) mr.material.color = c;
+                if (mr != null)
+                {
+                    foreach (var mat in mr.materials)
+                        mat.color = c;
+                }
+            }
+
+            // Slight floating animation
+            if (ghostParent != null)
+            {
+                float bob = Mathf.Sin(Time.time * 3f) * 0.08f;
+                var pos = ghostParent.transform.position;
+                pos.y += bob * Time.deltaTime * 10f;
             }
         }
 
         private void UpdateGhostPosition(Vector2Int gridPos)
         {
             if (ghostParent == null) return;
-
             Vector3 center = terrainMesh.GridToWorldCenter(gridPos.x, gridPos.y);
             float offsetX = (currentSize.x - 1) * 0.5f;
             float offsetZ = (currentSize.y - 1) * 0.5f;
             center.x += offsetX;
             center.z += offsetZ;
-
             ghostParent.transform.position = center;
         }
 
@@ -152,47 +158,34 @@ namespace GridMap.Building
                 for (int dy = 0; dy < currentSize.y; dy++)
                 {
                     Vector2Int cell = new Vector2Int(origin.x + dx, origin.y + dy);
-
-                    if (occupiedCells.Contains(cell))
-                        return false;
+                    if (occupiedCells.Contains(cell)) return false;
 
                     if (terrainGenerator != null)
                     {
                         int cellBiome = terrainGenerator.GetBiomeId(cell.x, cell.y);
-
-                        // 检查建造区域规则
                         switch (currentBuilding.zoneRule)
                         {
                             case BuildZoneRule.任一匹配:
-                                if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes))
-                                    return false;
+                                if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes)) return false;
                                 break;
-
                             case BuildZoneRule.排除地貌:
-                                if (BiomeRegistrySO.Contains(cellBiome, currentBuilding.forbiddenBiomes))
-                                    return false;
+                                if (BiomeRegistrySO.Contains(cellBiome, currentBuilding.forbiddenBiomes)) return false;
                                 break;
-
                             case BuildZoneRule.必须水域:
-                                if (!terrainGenerator.IsWater(cell.x, cell.y))
-                                    return false;
+                                if (!terrainGenerator.IsWater(cell.x, cell.y)) return false;
                                 break;
-
                             case BuildZoneRule.必须邻水:
-                                bool hasAdjacentWater = false;
-                                for (int ax = -1; ax <= 1 && !hasAdjacentWater; ax++)
-                                    for (int ay = -1; ay <= 1 && !hasAdjacentWater; ay++)
+                                bool hasWater = false;
+                                for (int ax = -1; ax <= 1 && !hasWater; ax++)
+                                    for (int ay = -1; ay <= 1 && !hasWater; ay++)
                                     {
                                         if (ax == 0 && ay == 0) continue;
-                                        if (terrainGenerator.IsWater(cell.x + ax, cell.y + ay))
-                                            hasAdjacentWater = true;
+                                        if (terrainGenerator.IsWater(cell.x + ax, cell.y + ay)) hasWater = true;
                                     }
-                                if (!hasAdjacentWater) return false;
+                                if (!hasWater) return false;
                                 break;
-
                             case BuildZoneRule.全部匹配:
-                                if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes))
-                                    return false;
+                                if (!BiomeRegistrySO.Contains(cellBiome, currentBuilding.requiredBiomes)) return false;
                                 break;
                         }
                     }
@@ -204,9 +197,7 @@ namespace GridMap.Building
             }
 
             float diff = maxHeight - minHeight;
-            if (diff > currentBuilding.maxSlopeDiff)
-                return false;
-
+            if (diff > currentBuilding.maxSlopeDiff) return false;
             return true;
         }
 
@@ -214,17 +205,34 @@ namespace GridMap.Building
         {
             if (CanPlace(currentGridPos))
                 PlaceBuilding(currentGridPos);
-            else
-                Debug.Log("[GridBuildingSystem] 无法建造 — 地形不可用或落差过大。");
         }
 
         private void PlaceBuilding(Vector2Int origin)
         {
+            // ─── 1. 计算平台高度 ───
+            float sumHeight = 0f;
+            int countCells = 0;
+            for (int dx = 0; dx < currentSize.x; dx++)
+                for (int dy = 0; dy < currentSize.y; dy++)
+                {
+                    sumHeight += terrainMesh.GetCellWorldHeight(origin.x + dx, origin.y + dy);
+                    countCells++;
+                }
+            float platformHeight = sumHeight / countCells;
+
+            // ─── 2. 平整地形 ───
+            FlattenTerrainForBuilding(origin, currentSize, platformHeight);
+
+            // ─── 3. 重建地形网格 ───
+            terrainMesh.RebuildMesh();
+
+            // ─── 4. 放置建筑 ───
             Vector3 center = terrainMesh.GridToWorldCenter(origin.x, origin.y);
             float offsetX = (currentSize.x - 1) * 0.5f;
             float offsetZ = (currentSize.y - 1) * 0.5f;
             center.x += offsetX;
             center.z += offsetZ;
+            center.y = platformHeight;
 
             GameObject buildingGO = CreateBuildingGameObject(currentBuilding, center, currentSize, isRotated);
             if (buildingParent == null)
@@ -234,70 +242,164 @@ namespace GridMap.Building
             }
             buildingGO.transform.SetParent(buildingParent, false);
 
-            // Record the actual placed size (including rotation) for removal
             var holder = buildingGO.AddComponent<BuildingDataHolder>();
             holder.data = currentBuilding;
             holder.placedSize = currentSize;
 
             for (int dx = 0; dx < currentSize.x; dx++)
-            {
                 for (int dy = 0; dy < currentSize.y; dy++)
-                {
                     occupiedCells.Add(new Vector2Int(origin.x + dx, origin.y + dy));
-                }
-            }
 
             placedBuildings[origin] = buildingGO;
+
+            // ─── 5. 掉落动画 ───
+            StartCoroutine(DropAnimation(buildingGO, center.y));
+
             OnBuildingPlaced?.Invoke(currentBuilding, origin);
-            Debug.Log($"[GridBuildingSystem] 放置 '{currentBuilding.buildingName}' 于 {origin}, 旋转={isRotated}, 尺寸={currentSize}。");
+        }
+
+        /// <summary>
+        /// 平整建筑足迹及周围 1 格的地形，形成自然缓坡。
+        /// 记录原始高度供拆除时恢复。
+        /// </summary>
+        private void FlattenTerrainForBuilding(Vector2Int origin, Vector2Int size, float platformWorldY)
+        {
+            if (terrainGenerator == null) return;
+
+            float targetNormalized = platformWorldY / terrainMesh.heightScale;
+            int pad = 1; // 缓坡范围
+
+            for (int dy = -pad; dy < size.y + pad; dy++)
+            {
+                for (int dx = -pad; dx < size.x + pad; dx++)
+                {
+                    int gx = origin.x + dx;
+                    int gy = origin.y + dy;
+                    if (gx < 0 || gx >= terrainGenerator.Width || gy < 0 || gy >= terrainGenerator.Height) continue;
+
+                    // 记录原始高度
+                    var key = new Vector2Int(gx, gy);
+                    if (!originalHeights.ContainsKey(key))
+                        originalHeights[key] = terrainGenerator.GetHeight(gx, gy);
+
+                    // 判断是否在建筑足迹内
+                    bool insideFootprint = dx >= 0 && dx < size.x && dy >= 0 && dy < size.y;
+
+                    if (insideFootprint)
+                    {
+                        // 足迹内：直接拉平
+                        terrainGenerator.SetHeight(gx, gy, targetNormalized);
+                    }
+                    else
+                    {
+                        // 缓坡区：按距离渐变
+                        float distX = dx < 0 ? -dx : (dx >= size.x ? dx - size.x + 1 : 0);
+                        float distY = dy < 0 ? -dy : (dy >= size.y ? dy - size.y + 1 : 0);
+                        float dist = Mathf.Max(distX, distY);
+                        float t = 1f - dist / (pad + 1f);
+                        t = Mathf.Clamp01(t);
+                        float currentH = terrainGenerator.GetHeight(gx, gy);
+                        terrainGenerator.SetHeight(gx, gy, Mathf.Lerp(currentH, targetNormalized, t * 0.6f));
+                    }
+                }
+            }
+        }
+
+        /// <summary>恢复被建筑平整过的地形高度</summary>
+        private void RestoreTerrainForBuilding(Vector2Int origin, Vector2Int size)
+        {
+            if (terrainGenerator == null) return;
+            int pad = 1;
+
+            for (int dy = -pad; dy < size.y + pad; dy++)
+            {
+                for (int dx = -pad; dx < size.x + pad; dx++)
+                {
+                    int gx = origin.x + dx;
+                    int gy = origin.y + dy;
+                    var key = new Vector2Int(gx, gy);
+                    if (originalHeights.TryGetValue(key, out float originalH))
+                    {
+                        terrainGenerator.SetHeight(gx, gy, originalH);
+                        originalHeights.Remove(key);
+                    }
+                }
+            }
+            terrainMesh.RebuildMesh();
+        }
+
+        private System.Collections.IEnumerator DropAnimation(GameObject go, float targetY)
+        {
+            float startY = targetY + dropHeight;
+            float elapsed = 0f;
+            var startPos = new Vector3(go.transform.position.x, startY, go.transform.position.z);
+            var endPos = new Vector3(go.transform.position.x, targetY, go.transform.position.z);
+
+            // Temporarily move up
+            go.transform.position = startPos;
+
+            while (elapsed < dropAnimationDuration)
+            {
+                elapsed += Time.deltaTime;
+                float t = elapsed / dropAnimationDuration;
+                // Ease-out bounce
+                t = 1f - Mathf.Pow(1f - t, 3f);
+                go.transform.position = Vector3.Lerp(startPos, endPos, t);
+                yield return null;
+            }
+            go.transform.position = endPos;
+
+            // Dust particle effect
+            SpawnDustEffect(endPos);
+        }
+
+        private void SpawnDustEffect(Vector3 pos)
+        {
+            var dustGO = new GameObject("Dust");
+            dustGO.transform.position = pos;
+            var ps = dustGO.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.startColor = new Color(0.7f, 0.65f, 0.5f, 0.6f);
+            main.startSize = 0.3f;
+            main.startLifetime = 0.5f;
+            main.maxParticles = 20;
+            main.simulationSpeed = 2f;
+            var emission = ps.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0;
+            emission.burstCount = 1;
+            emission.SetBurst(0, new ParticleSystem.Burst(0f, 20));
+            var shape = ps.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Hemisphere;
+            shape.radius = 0.5f;
+            var vel = ps.velocityOverLifetime;
+            vel.enabled = true;
+            vel.space = ParticleSystemSimulationSpace.World;
+            vel.y = new ParticleSystem.MinMaxCurve(1.5f, 3f);
+            Destroy(dustGO, 1.5f);
         }
 
         private GameObject CreateBuildingGameObject(BuildingDataSO data, Vector3 worldPos, Vector2Int placedSize, bool rotated)
         {
-            // 如果有自定义预制体，直接实例化
             if (data.prefab != null)
             {
-                var prefabGo = Instantiate(data.prefab, worldPos, rotated ? Quaternion.Euler(0, 90, 0) : Quaternion.identity);
-                prefabGo.name = data.buildingName;
-                return prefabGo;
+                var go = Instantiate(data.prefab, worldPos, rotated ? Quaternion.Euler(0, 90, 0) : Quaternion.identity);
+                go.name = data.buildingName;
+                return go;
             }
 
-            GameObject go2 = new GameObject(data.buildingName);
-            go2.transform.position = worldPos;
-            if (rotated) go2.transform.rotation = Quaternion.Euler(0, 90, 0);
-            var go = go2;
-
-            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
-            if (shader == null || !shader.isSupported)
-                shader = Shader.Find("Standard");
-
-            Material wallMat = new Material(shader);
-            wallMat.color = data.color;
-            wallMat.SetFloat("_Smoothness", 0.2f);
-
-            Material roofMat = new Material(shader);
-            roofMat.color = Color.Lerp(data.color, Color.black, 0.3f);
-            roofMat.SetFloat("_Smoothness", 0.1f);
-
-            Material detailMat = new Material(shader);
-            detailMat.color = Color.Lerp(data.color, Color.white, 0.4f);
-
-            float w = data.size.x * 0.85f;
-            float d = data.size.y * 0.85f;
-            float h = data.height;
-
-            // 无预制体时用默认外观。建筑外观应通过 prefab 自定义。
-            AddPart(go, "Walls", PrimitiveType.Cube,
-                new Vector3(w, h, d), new Vector3(0, h * 0.5f, 0), wallMat);
-            var roof = AddPart(go, "Roof", PrimitiveType.Cube,
-                new Vector3(w * 1.05f, 0.15f, d * 1.05f),
-                new Vector3(0, h + 0.08f, 0.15f), roofMat);
-            roof.transform.rotation = Quaternion.Euler(30, 0, 0);
-            AddPart(go, "Chimney", PrimitiveType.Cube,
-                new Vector3(0.15f, 0.4f, 0.15f),
-                new Vector3(w * 0.3f, h + 0.35f, -d * 0.2f), detailMat);
-
-            return go;
+            // Fallback: simple box
+            var fallback = new GameObject(data.buildingName);
+            fallback.transform.position = worldPos;
+            if (rotated) fallback.transform.rotation = Quaternion.Euler(0, 90, 0);
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
+            var mat = new Material(shader) { color = data.color };
+            mat.SetFloat("_Smoothness", 0.2f);
+            AddPart(fallback, "Body", PrimitiveType.Cube,
+                new Vector3(placedSize.x * 0.85f, data.height, placedSize.y * 0.85f),
+                new Vector3(0, data.height * 0.5f, 0), mat);
+            return fallback;
         }
 
         private GameObject AddPart(GameObject parent, string name, PrimitiveType type,
@@ -310,7 +412,7 @@ namespace GridMap.Building
             go.transform.localPosition = localPos;
             go.GetComponent<MeshRenderer>().material = mat;
             var col = go.GetComponent<Collider>();
-            if (col != null) Destroy(col);
+            if (col != null) DestroyImmediate(col);
             return go;
         }
 
@@ -319,28 +421,46 @@ namespace GridMap.Building
             ClearGhost();
             ghostParent = new GameObject("BuildingGhost");
 
-            for (int dx = 0; dx < currentSize.x; dx++)
+            // If building has a prefab, use its mesh for ghost
+            if (currentBuilding.prefab != null)
             {
-                for (int dy = 0; dy < currentSize.y; dy++)
+                var ghostGo = Instantiate(currentBuilding.prefab, ghostParent.transform, false);
+                ghostGo.transform.localPosition = Vector3.zero;
+                if (isRotated) ghostGo.transform.localRotation = Quaternion.Euler(0, 90, 0);
+                // Make all renderers transparent
+                foreach (var mr in ghostGo.GetComponentsInChildren<MeshRenderer>())
                 {
-                    GameObject cell = new GameObject($"Ghost_{dx}_{dy}");
-                    cell.transform.SetParent(ghostParent.transform, false);
-                    cell.transform.localPosition = new Vector3(
-                        dx - (currentSize.x - 1) * 0.5f, 0,
-                        dy - (currentSize.y - 1) * 0.5f);
-
-                    // Box visual
-                    GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    box.transform.SetParent(cell.transform, false);
-                    box.transform.localScale = new Vector3(0.9f, currentBuilding.height, 0.9f);
-                    box.transform.localPosition = new Vector3(0, currentBuilding.height * 0.5f, 0);
-
-                    Material ghostMat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                    if (ghostMat.shader == null || !ghostMat.shader.isSupported)
-                        ghostMat = new Material(Shader.Find("Standard"));
-                    ghostMat.color = currentBuilding.validColor;
-                    ghostRenderers.Add(box.GetComponent<MeshRenderer>());
-                    box.GetComponent<MeshRenderer>().material = ghostMat;
+                    var mat = new Material(mr.sharedMaterial);
+                    mat.color = currentBuilding.validColor;
+                    mr.material = mat;
+                    ghostRenderers.Add(mr);
+                }
+                // Remove colliders
+                foreach (var col in ghostGo.GetComponentsInChildren<Collider>())
+                    DestroyImmediate(col);
+            }
+            else
+            {
+                // Fallback: box ghost
+                for (int dx = 0; dx < currentSize.x; dx++)
+                {
+                    for (int dy = 0; dy < currentSize.y; dy++)
+                    {
+                        var cell = new GameObject($"Ghost_{dx}_{dy}");
+                        cell.transform.SetParent(ghostParent.transform, false);
+                        cell.transform.localPosition = new Vector3(
+                            dx - (currentSize.x - 1) * 0.5f, 0,
+                            dy - (currentSize.y - 1) * 0.5f);
+                        var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        box.transform.SetParent(cell.transform, false);
+                        box.transform.localScale = new Vector3(0.9f, currentBuilding.height, 0.9f);
+                        box.transform.localPosition = new Vector3(0, currentBuilding.height * 0.5f, 0);
+                        var ghostMat = new Material(Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard"));
+                        ghostMat.color = currentBuilding.validColor;
+                        ghostRenderers.Add(box.GetComponent<MeshRenderer>());
+                        box.GetComponent<MeshRenderer>().material = ghostMat;
+                        DestroyImmediate(box.GetComponent<Collider>());
+                    }
                 }
             }
         }
@@ -353,8 +473,7 @@ namespace GridMap.Building
 
         private void ClearGhost()
         {
-            if (ghostParent != null)
-                Destroy(ghostParent);
+            if (ghostParent != null) DestroyImmediate(ghostParent);
             ghostParent = null;
             ghostRenderers.Clear();
         }
@@ -373,24 +492,25 @@ namespace GridMap.Building
             if (placedBuildings.TryGetValue(origin, out var go))
             {
                 var holder = go.GetComponent<BuildingDataHolder>();
-                Vector2Int size = holder != null ? holder.placedSize : go.GetComponent<BuildingDataHolder>()?.data.size ?? new Vector2Int(1, 1);
+                Vector2Int size = holder != null ? holder.placedSize : new Vector2Int(1, 1);
+
+                // Restore terrain
+                RestoreTerrainForBuilding(origin, size);
+
                 for (int dx = 0; dx < size.x; dx++)
                     for (int dy = 0; dy < size.y; dy++)
                         occupiedCells.Remove(new Vector2Int(origin.x + dx, origin.y + dy));
-                Destroy(go);
+                DestroyImmediate(go);
                 placedBuildings.Remove(origin);
             }
         }
 
         private static bool IsMouseOverUI()
         {
-            // IMGUI windows consume mouse input automatically,
-            // but we also check if mouse is in left panel area
             return Input.mousePosition.x < 560 && Input.mousePosition.y < Screen.height - 40;
         }
     }
 
-    /// <summary>Simple component to attach building data to a placed building.</summary>
     public class BuildingDataHolder : MonoBehaviour
     {
         public BuildingDataSO data;

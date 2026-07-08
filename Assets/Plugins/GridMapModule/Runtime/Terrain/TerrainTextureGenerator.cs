@@ -222,34 +222,43 @@ namespace GridMap.Terrain
                 }
             }
 
-            // Blend at boundaries
+            // Multi-pixel boundary blending for smooth transitions
             if (pixelsPerCell >= 4)
             {
                 var blended = (Color[])pixels.Clone();
+                int blendRange = Mathf.Max(2, pixelsPerCell / 3);
                 for (int cy = 0; cy < mapH; cy++)
                 {
                     for (int cx = 0; cx < mapW; cx++)
                     {
+                        // Right neighbor
                         if (cx < mapW - 1)
                         {
-                            int bx = cx * pixelsPerCell + pixelsPerCell - 1;
                             for (int py = 0; py < pixelsPerCell; py++)
                             {
-                                int by = cy * pixelsPerCell + py;
-                                int i = by * texW + bx, ir = by * texW + bx + 1;
-                                Color avg = (pixels[i] + pixels[ir]) * 0.5f;
-                                blended[i] = avg; blended[ir] = avg;
+                                for (int b = 0; b < blendRange; b++)
+                                {
+                                    int leftIdx = cy * pixelsPerCell * texW + py * texW + cx * pixelsPerCell + pixelsPerCell - 1 - b;
+                                    int rightIdx = cy * pixelsPerCell * texW + py * texW + (cx + 1) * pixelsPerCell + b;
+                                    float t = (float)(b + 1) / (blendRange + 1);
+                                    blended[leftIdx] = Color.Lerp(pixels[leftIdx], pixels[rightIdx], t * 0.5f);
+                                    blended[rightIdx] = Color.Lerp(pixels[rightIdx], pixels[leftIdx], t * 0.5f);
+                                }
                             }
                         }
+                        // Bottom neighbor
                         if (cy < mapH - 1)
                         {
-                            int by = cy * pixelsPerCell + pixelsPerCell - 1;
                             for (int px = 0; px < pixelsPerCell; px++)
                             {
-                                int bx = cx * pixelsPerCell + px;
-                                int i = by * texW + bx, id = (by + 1) * texW + bx;
-                                Color avg = (pixels[i] + pixels[id]) * 0.5f;
-                                blended[i] = avg; blended[id] = avg;
+                                for (int b = 0; b < blendRange; b++)
+                                {
+                                    int topIdx = (cy * pixelsPerCell + pixelsPerCell - 1 - b) * texW + cx * pixelsPerCell + px;
+                                    int botIdx = ((cy + 1) * pixelsPerCell + b) * texW + cx * pixelsPerCell + px;
+                                    float t = (float)(b + 1) / (blendRange + 1);
+                                    blended[topIdx] = Color.Lerp(pixels[topIdx], pixels[botIdx], t * 0.5f);
+                                    blended[botIdx] = Color.Lerp(pixels[botIdx], pixels[topIdx], t * 0.5f);
+                                }
                             }
                         }
                     }

@@ -57,9 +57,10 @@ namespace GridMap.Terrain
             if (waterPlane != null)
             {
                 float waterY = seaLevel * heightScale;
+                float wave = Mathf.Sin(Time.time * 1.2f) * 0.06f + Mathf.Sin(Time.time * 2.3f) * 0.03f;
                 waterPlane.transform.localPosition = new Vector3(
                     waterPlane.transform.localPosition.x,
-                    waterY - 0.15f + Mathf.Sin(Time.time * 0.8f) * 0.04f,
+                    waterY - 0.1f + wave,
                     waterPlane.transform.localPosition.z);
             }
         }
@@ -176,7 +177,7 @@ namespace GridMap.Terrain
         private void RebuildTexture()
         {
             if (cachedGrid == null || biomeTextures == null || biomeTextures.Count == 0) return;
-            int pixelsPerCell = 8;
+            int pixelsPerCell = 12;
             terrainTexture = TerrainTextureGenerator.BuildSplatTexture(
                 cachedGrid, cachedWidth, cachedHeight, biomeTextures, pixelsPerCell, false);
 
@@ -279,19 +280,23 @@ namespace GridMap.Terrain
             waterPlane.name = "WaterPlane";
             waterPlane.transform.SetParent(transform, false);
             waterPlane.transform.localScale = new Vector3(width * CellSize / 10f, 1f, height * CellSize / 10f);
-            waterPlane.transform.localPosition = new Vector3(width * CellSize / 2f, waterY - 0.15f, height * CellSize / 2f);
+            waterPlane.transform.localPosition = new Vector3(width * CellSize / 2f, waterY - 0.1f, height * CellSize / 2f);
 
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null) shader = Shader.Find("Standard");
             Material waterMat = new Material(shader);
             waterMat.name = "WaterMat";
-            waterMat.color = shallowWaterColor;
+            // Half-transparent water with depth-based color
+            Color deepC = new Color(0.05f, 0.12f, 0.35f, 0.75f);
+            Color shallowC = new Color(0.15f, 0.35f, 0.60f, 0.55f);
+            waterMat.SetColor("_BaseColor", shallowC);
+            waterMat.SetColor("_SpecColor", new Color(0.8f, 0.9f, 1.0f));
             waterMat.SetFloat("_Surface", 1);
             waterMat.SetFloat("_Blend", 0);
             waterMat.SetOverrideTag("RenderType", "Transparent");
             waterMat.renderQueue = 3000;
-            waterMat.SetFloat("_Smoothness", 0.95f);
-            waterMat.SetColor("_BaseColor", shallowWaterColor);
+            waterMat.SetFloat("_Smoothness", 0.92f);
+            waterMat.SetFloat("_AlphaClip", 0);
             waterPlane.GetComponent<MeshRenderer>().sharedMaterial = waterMat;
             var col = waterPlane.GetComponent<Collider>();
             if (col != null) DestroyImmediate(col);
