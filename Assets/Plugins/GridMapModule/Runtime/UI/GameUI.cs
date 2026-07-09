@@ -1,6 +1,7 @@
 using UnityEngine;
 using GridMap.Terrain;
 using GridMap.Building;
+using GridMap.Selection;
 
 namespace GridMap.UI
 {
@@ -14,6 +15,7 @@ namespace GridMap.UI
         private TerrainGenerator terrainGenerator;
         private TerrainMeshGenerator terrainMesh;
         private ResourceScatterer resourceScatterer;
+        private GridSelectionSystem selectionSystem;
 
         private bool placementActive;
 
@@ -48,9 +50,13 @@ namespace GridMap.UI
             terrainGenerator = terrainGen;
             terrainMesh = meshGen;
             resourceScatterer = scatterer;
+            selectionSystem = FindObjectOfType<GridSelectionSystem>();
             if (buildingSystem != null)
                 buildingSystem.OnPlacementModeChanged += a => placementActive = a;
         }
+
+        /// <summary>设置框选系统引用</summary>
+        public void SetSelectionSystem(GridSelectionSystem sys) => selectionSystem = sys;
 
         private void InitStyles()
         {
@@ -87,6 +93,14 @@ namespace GridMap.UI
             {
                 showBuildWin = !showBuildWin;
                 showTerrainWin = !showTerrainWin;
+                Event.current.Use();
+            }
+
+            // V 键切换框选模式
+            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.V)
+            {
+                if (selectionSystem != null)
+                    selectionSystem.CycleMode();
                 Event.current.Use();
             }
 
@@ -275,6 +289,8 @@ namespace GridMap.UI
                 hint = "左键: 放置  |  右键/Esc: 取消  |  R: 旋转";
             else if (terrainEditor != null && terrainEditor.IsActive)
                 hint = $"工具: {GetToolCN(terrainEditor.CurrentTool)}  |  按住左键编辑  |  Tab: 切换面板";
+            else if (selectionSystem != null && selectionSystem.mode != GridSelectionSystem.SelectionMode.关闭)
+                hint = $"框选: {selectionSystem.SelectedCount}格  |  左键拖拽选择  |  V: 切换模式  |  C: 清除";
 
             if (!string.IsNullOrEmpty(hint))
             {
