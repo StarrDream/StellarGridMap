@@ -15,35 +15,38 @@ MonoBehaviour:
   mapSize: 1
   customWidth: 256
   customHeight: 256
-  heightScale: 18
   borderWidth: 14
+  terrainType: 4
+  heightScale: 18
+  flatness: 0.2
+  mountainStrength: 0.15
+  smoothness: 0.3
+  moisture: 0.5
   elevationScale: 28
   elevationOctaves: 3
   elevationPersistence: 0.3
   elevationLacunarity: 2
-  terrainSmoothness: 0.55
+  useFalloff: 0
+  falloffStrength: 2.5
+  falloffStart: 0.28
   moistureScale: 28
   moistureOctaves: 3
   moisturePersistence: 0.5
   moistureLacunarity: 2
-  moistureBias: 0.5
-  waterBias: 0
-  mountainBias: 0.25
-  flatnessBias: 0.2
-  seedString: 442112321421
-  seed: 1337
-  useFalloff: 0
-  falloffStrength: 2.5
-  falloffStart: 0.28
-  seaLevel: 0.18
-  riverCount: 2
+  waterMode: 1
+  landRatio: 0.35
+  seaLevel: 0.35
+  riverCount: 0
   riverWidth: 1
-  riverMinLengthMultiplier: 1.2
-  riverMeanderStrength: 0.55
-  generateLakes: 1
-  lakeMinSize: 30
-  lakeMaxSize: 800
-  lakeMaxCount: 6
+  riverMinLength: 1
+  riverMeander: 0.5
+  generateLakes: 0
+  lakeCount: 0
+  lakeMinRadius: 0.03
+  lakeMaxRadius: 0.08
+  lakeIrregularity: 0.5
   startingAreaRadius: 10
   startingAreaElevation: 0.5
+  seedString: "\u4F4D"
+  seed: 1337
   resourceDensity: 0.4

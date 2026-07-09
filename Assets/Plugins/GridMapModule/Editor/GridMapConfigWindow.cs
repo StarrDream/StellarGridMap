@@ -239,8 +239,17 @@ namespace GridMap.Module.Editor
             // ═══ 水系统配置 ═══
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("水系统配置", EditorStyles.boldLabel);
+            tc.waterMode = (TerrainDataSO.WaterMode)EditorGUILayout.EnumPopup("水域模式", tc.waterMode);
+            if (tc.waterMode == TerrainDataSO.WaterMode.水域为主)
+            {
+                tc.landRatio = EditorGUILayout.Slider("陆地占比", tc.landRatio, 0.05f, 0.8f);
+                EditorGUILayout.LabelField("先铺满水，噪声高的地方生成陆地岛屿", EditorStyles.miniLabel);
+            }
+            else
+            {
+                EditorGUILayout.LabelField("地形噪声生成陆地，水系统挖河流和湖泊", EditorStyles.miniLabel);
+            }
             tc.seaLevel = EditorGUILayout.Slider("水位基准", tc.seaLevel, 0.1f, 0.6f);
-            EditorGUILayout.LabelField("水面高度 = 水位基准 × 高度缩放，仅用于雕刻基准", EditorStyles.miniLabel);
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("河流", EditorStyles.boldLabel);

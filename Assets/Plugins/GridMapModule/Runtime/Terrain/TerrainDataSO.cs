@@ -59,8 +59,20 @@ namespace GridMap.Terrain
         public float moistureBias { get => moisture; set => moisture = value; }
 
         // ════════ 水系统配置 ════════
+        public enum WaterMode
+        {
+            陆地为主,
+            水域为主,
+        }
+
         [Header("水系统")]
-        [Tooltip("水位基准（归一化高度）。水面高度 = seaLevel × heightScale。仅用于河流/湖泊雕刻基准，不自动产生水")]
+        [Tooltip("水域为主模式：先铺满水，噪声生成陆地。适合水世界/岛屿地图")]
+        public WaterMode waterMode = WaterMode.陆地为主;
+
+        [Tooltip("水域为主模式下的陆地占比（0.1=10%陆地90%水，0.5=五五开）")]
+        [Range(0.05f, 0.8f)] public float landRatio = 0.3f;
+
+        [Tooltip("水位基准（归一化高度）。水面高度 = seaLevel × heightScale")]
         [Range(0.1f, 0.6f)] public float seaLevel = 0.18f;
 
         [Header("河流")]
@@ -153,16 +165,18 @@ namespace GridMap.Terrain
                     generateLakes = true; lakeCount = 4; lakeMinRadius = 0.02f; lakeMaxRadius = 0.06f; lakeIrregularity = 0.4f;
                     break;
                 case TerrainPreset.WaterWorld:
-                    // 大面积水域
-                    heightScale = 18f; flatness = 0f; mountainStrength = 0f; smoothness = 0.3f;
+                    // 大面积水域，岛屿分布
+                    heightScale = 18f; flatness = 0.3f; mountainStrength = 0.1f; smoothness = 0.3f;
                     moisture = 0.6f; seaLevel = 0.42f;
+                    waterMode = WaterMode.水域为主; landRatio = 0.2f;
                     riverCount = 0; riverWidth = 1; riverMinLength = 1f; riverMeander = 0.5f;
-                    generateLakes = true; lakeCount = 8; lakeMinRadius = 0.04f; lakeMaxRadius = 0.12f; lakeIrregularity = 0.6f;
+                    generateLakes = false; lakeCount = 0; lakeMinRadius = 0.04f; lakeMaxRadius = 0.12f; lakeIrregularity = 0.6f;
                     break;
                 case TerrainPreset.Islands:
                     // 岛屿分布
-                    heightScale = 18f; flatness = 0f; mountainStrength = 0f; smoothness = 0.3f;
+                    heightScale = 18f; flatness = 0.2f; mountainStrength = 0.15f; smoothness = 0.3f;
                     moisture = 0.5f; seaLevel = 0.35f;
+                    waterMode = WaterMode.水域为主; landRatio = 0.35f;
                     riverCount = 0; riverWidth = 1; riverMinLength = 1f; riverMeander = 0.5f;
                     generateLakes = false; lakeCount = 0; lakeMinRadius = 0.03f; lakeMaxRadius = 0.08f; lakeIrregularity = 0.5f;
                     break;

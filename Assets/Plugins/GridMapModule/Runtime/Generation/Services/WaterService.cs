@@ -18,14 +18,35 @@ namespace GridMap.Generation
             var hf = ctx.HeightField;
             var wm = ctx.Water;
 
-            // 阶段 07：局部平整 (在湖泊和河流之前)
-            TerrainFlattenService.FlattenStartingArea(ctx);
+            if (tc.waterMode == TerrainDataSO.WaterMode.水域为主)
+            {
+                // ═══ 水域为主模式：先铺满水，噪声生成陆地岛屿 ═══
+                GenerateWaterDominant(ctx);
+            }
+            else
+            {
+                // ═══ 陆地为主模式：地形噪声生成陆地，水系统挖河流和湖泊 ═══
+                GenerateLandDominant(ctx);
+            }
 
-            // 湖泊生成：先识别洼地形成湖泊，再生成河流
-            // 管线顺序：噪声地形 → 湖泊雕刻 → 河流雕刻
+            // 计算 WaterDistanceMap (BFS) — 两种模式都需要
+            ComputeWaterDistance(ctx);
+        }
+
+        /// <summary>
+        /// 陆地为主模式：地形噪声生成陆地，水系统在陆地上挖河流和湖泊。
+        /// 水只能由水系统产生（湖泊+河流），地形噪声不自动产生水。
+        /// </summary>
+        private static void GenerateLandDominant(WorldGenerationContext ctx)
+        {
+            var tc = ctx.TerrainConfig;
+            var hf = ctx.HeightField;
+            var wm = ctx.Water;
+
+            TerrainFlattenService.FlattenStartingArea(ctx);
             LakeService.Generate(ctx);
 
-            // 先统计当前水域占比（不含河流）
+            // 统计水域占比
             int preWaterCount = 0;
             for (int y = 0; y < ctx.Height; y++)
                 for (int x = 0; x < ctx.Width; x++)
@@ -33,11 +54,9 @@ namespace GridMap.Generation
                         preWaterCount++;
             float preWaterRatio = preWaterCount / (float)(ctx.Width * ctx.Height);
 
-            // 水域≥50%时不生成河流，天然海岸线足够 — 用户需求
             bool skipRivers = preWaterRatio >= 0.5f;
             if (skipRivers)
             {
-                Debug.Log("[WaterService] 水域占比 " + (preWaterRatio * 100).ToString("F1") + "% ≥ 50%，跳过河流生成，使用天然海岸线");
                 hf.Rivers = new List<List<Vector2Int>>();
             }
             else if (tc.riverCount > 0)
@@ -53,21 +72,15 @@ namespace GridMap.Generation
                 hf.Rivers = new List<List<Vector2Int>>();
             }
 
-            // 河流雕刻后重算 SlopeMap — 文档 §8 注意事项
             HeightMapService.ComputeSlopeMap(ctx);
 
-            // 标记河流格子到 RiverMask（在 WaterMask 生成之前）
+            // 标记 RiverMask
             foreach (var river in hf.Rivers)
-            {
                 foreach (var cell in river)
-                {
                     if (cell.x >= 0 && cell.x < ctx.Width && cell.y >= 0 && cell.y < ctx.Height)
                         wm.RiverMask[cell.x, cell.y] = true;
-                }
-            }
 
-            // 扩展 RiverMask：把河道宽度范围内的格子也标记为 RiverMask
-            // 这样填平时不会误填河道
+            // 扩展 RiverMask 到河道宽度
             int channelRadius = Mathf.Max(3, tc.effectiveRiverWidth + 2);
             var riverCells = new List<Vector2Int>();
             for (int y = 0; y < ctx.Height; y++)
@@ -75,7 +88,6 @@ namespace GridMap.Generation
                     if (wm.RiverMask[x, y]) riverCells.Add(new Vector2Int(x, y));
 
             foreach (var cell in riverCells)
-            {
                 for (int dy = -channelRadius; dy <= channelRadius; dy++)
                     for (int dx = -channelRadius; dx <= channelRadius; dx++)
                     {
@@ -85,13 +97,9 @@ namespace GridMap.Generation
                         if (dist <= channelRadius && hf.HeightMap[nx, ny] < tc.seaLevel)
                             wm.RiverMask[nx, ny] = true;
                     }
-            }
 
-            // 核心区域内：只有 LakeMask 和 RiverMask 标记的格子允许是水
-            // 所有其他低于 seaLevel 的格子一律填平 — 噪声凹陷不自动成为水
-            int border = tc.effectiveBorderWidth;
+            // 填平所有非湖泊/非河流的低于海平面格子
             int filledCount = 0;
-            // 填平所有非湖泊/非河流的低于海平面格子（包括边界墙区域）
             for (int y = 0; y < ctx.Height; y++)
                 for (int x = 0; x < ctx.Width; x++)
                 {
@@ -104,14 +112,105 @@ namespace GridMap.Generation
             if (filledCount > 0)
                 Debug.Log("[WaterService] 填平噪声凹陷: " + filledCount + " 格");
 
-            // 生成 WaterMask：只有 LakeMask 和 RiverMask 标记的格子才是水
-            // 地形噪声不再自动产生水 — 水只能由水系统管线(湖泊/河流)产生
+            // WaterMask = LakeMask | RiverMask
             for (int y = 0; y < ctx.Height; y++)
                 for (int x = 0; x < ctx.Width; x++)
                     wm.WaterMask[x, y] = wm.LakeMask[x, y] || wm.RiverMask[x, y];
+        }
 
-            // 计算 WaterDistanceMap (BFS)
-            ComputeWaterDistance(ctx);
+        /// <summary>
+        /// 水域为主模式：先铺满水，噪声生成陆地岛屿。
+        /// 噪声值高的地方 = 陆地，低的地方 = 水。
+        /// 陆地占比由 landRatio 控制。
+        /// </summary>
+        private static void GenerateWaterDominant(WorldGenerationContext ctx)
+        {
+            var tc = ctx.TerrainConfig;
+            var hf = ctx.HeightField;
+            var wm = ctx.Water;
+            float seaLevel = tc.seaLevel;
+            int border = tc.effectiveBorderWidth;
+
+            // 噪声值高的地方是陆地，低的地方是水
+            // landRatio 控制陆地占比：阈值 = 1 - landRatio
+            // 噪声 > 阈值 = 陆地，噪声 <= 阈值 = 水
+            float landThreshold = 1f - tc.landRatio;
+
+            // 先统计有多少陆地
+            int landCount = 0;
+            for (int y = 0; y < ctx.Height; y++)
+                for (int x = 0; x < ctx.Width; x++)
+                {
+                    if (x < border || x >= ctx.Width - border || y < border || y >= ctx.Height - border)
+                    {
+                        // 边界墙：强制为陆地（高耸山脉）
+                        hf.HeightMap[x, y] = Mathf.Max(hf.HeightMap[x, y], 0.9f);
+                        continue;
+                    }
+                    // 核心区域：高于 landThreshold 的是陆地，低于的是水
+                    if (hf.HeightMap[x, y] > landThreshold)
+                    {
+                        // 陆地：拉高到 seaLevel 以上
+                        float landH = Mathf.Lerp(seaLevel + 0.05f, 0.9f,
+                            (hf.HeightMap[x, y] - landThreshold) / Mathf.Max(0.01f, 1f - landThreshold));
+                        hf.HeightMap[x, y] = landH;
+                        landCount++;
+                    }
+                    else
+                    {
+                        // 水域：压到 seaLevel 以下
+                        float waterH = Mathf.Lerp(seaLevel - 0.12f, seaLevel - 0.01f,
+                            hf.HeightMap[x, y] / Mathf.Max(0.01f, landThreshold));
+                        hf.HeightMap[x, y] = waterH;
+                        // 标记为水域（不是河流也不是湖泊，是天然水体）
+                        wm.WaterMask[x, y] = true;
+                    }
+                }
+
+            // 起始区域强制为陆地
+            int cx = ctx.Width / 2, cy = ctx.Height / 2;
+            float r = tc.startingAreaRadius;
+            for (int y = 0; y < ctx.Height; y++)
+                for (int x = 0; x < ctx.Width; x++)
+                {
+                    float dx = x - cx, dy = y - cy;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    if (dist < r)
+                    {
+                        float t = 1f - (dist / r);
+                        t = t * t * (3f - 2f * t);
+                        float targetH = tc.startingAreaElevation;
+                        hf.HeightMap[x, y] = Mathf.Lerp(hf.HeightMap[x, y], targetH, t);
+                        wm.WaterMask[x, y] = false; // 起始区不可能是水
+                    }
+                }
+
+            // 河流生成（如果配置了）
+            if (tc.riverCount > 0)
+            {
+                hf.Rivers = RiverGenerator.GenerateRivers(
+                    hf.HeightMap, ctx.Width, ctx.Height,
+                    tc.riverCount, tc.effectiveRiverWidth,
+                    tc.seaLevel, ctx.GetStageSeed("River"),
+                    tc.riverMinLengthMultiplier, tc.riverMeanderStrength);
+
+                foreach (var river in hf.Rivers)
+                    foreach (var cell in river)
+                        if (cell.x >= 0 && cell.x < ctx.Width && cell.y >= 0 && cell.y < ctx.Height)
+                        {
+                            wm.RiverMask[cell.x, cell.y] = true;
+                            wm.WaterMask[cell.x, cell.y] = true;
+                        }
+            }
+            else
+            {
+                hf.Rivers = new List<List<Vector2Int>>();
+            }
+
+            HeightMapService.ComputeSlopeMap(ctx);
+
+            float waterRatio = (ctx.Width * ctx.Height - landCount) * 100f / (ctx.Width * ctx.Height);
+            Debug.Log("[WaterService] 水域为主模式: 陆地=" + landCount + "格 (" + (100f - waterRatio).ToString("F1") + "%) 水=" + waterRatio.ToString("F1") + "%");
         }
 
         /// <summary>
