@@ -128,10 +128,11 @@ namespace GridMap.Terrain
             }
             ctrlPts.Add(end);
 
-            // Catmull-Rom 样条插值
+            // Catmull-Rom 样条插值 — 采样数按地图尺寸缩放
             var path = new List<Vector2Int>();
             var visited = new HashSet<Vector2Int>();
-            int subdivisions = 20; // 每段样条的采样数
+            float pathLength = Vector2.Distance(start, end);
+            int subdivisions = Mathf.Max(20, Mathf.CeilToInt(pathLength / 8f));
 
             for (int i = 0; i < ctrlPts.Count - 1; i++)
             {

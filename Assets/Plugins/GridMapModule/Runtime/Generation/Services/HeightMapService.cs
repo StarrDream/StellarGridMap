@@ -87,9 +87,10 @@ namespace GridMap.Generation
                             elevation += edgeBoost * 0.8f;
                         }
 
-                        // 核心区域内限制最大高度，防止噪声产生过高山峰
-                        float coreMaxHeight = flatTarget + 0.15f;
-                        elevation = Mathf.Min(elevation, coreMaxHeight + (1f - coreMaxHeight) * (1f - centerWeight) * (1f - centerWeight));
+                        // 核心区域内限制最大高度 — 让边界墙明显高出
+                        float coreMaxHeight = flatTarget + 0.10f;
+                        float coreCap = Mathf.Lerp(coreMaxHeight, 1f, (1f - centerWeight) * (1f - centerWeight) * (1f - centerWeight));
+                        elevation = Mathf.Min(elevation, coreCap);
                     }
 
                     hf.HeightMap[x, y] = Mathf.Clamp01(elevation);
