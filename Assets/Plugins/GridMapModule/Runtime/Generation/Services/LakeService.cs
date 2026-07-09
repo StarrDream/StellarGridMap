@@ -140,6 +140,16 @@ namespace GridMap.Generation
                 lakeCount++;
             }
 
+            // 3. 填平未被选为湖泊的残留水域（消除噪音细缝）
+            for (int y = border; y < h - border; y++)
+                for (int x = border; x < w - border; x++)
+                {
+                    if (!wm.LakeMask[x, y] && hf.HeightMap[x, y] < seaLevel)
+                    {
+                        hf.HeightMap[x, y] = seaLevel + 0.01f;
+                    }
+                }
+
             if (lakeCount > 0)
                 Debug.Log("[LakeService] 生成 " + lakeCount + " 个湖泊 (" + basins.Count + " 个洼地)");
         }
