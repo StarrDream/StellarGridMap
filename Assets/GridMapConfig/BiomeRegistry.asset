@@ -19,11 +19,11 @@ MonoBehaviour:
     isWater: 1
     pathCost: 255
     minElevation: 0
-    maxElevation: 0.15
+    maxElevation: 1
     minMoisture: 0
     maxMoisture: 1
     priority: 100
-    customTexture: {fileID: 2800000, guid: b11d2483cf62fa94292b7c0a04e65905, type: 3}
+    customTexture: {fileID: 0}
     variationColor: {r: 0.23200001, g: 0.28, b: 0.424, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -34,77 +34,77 @@ MonoBehaviour:
     color: {r: 0.12, g: 0.28, b: 0.5, a: 1}
     isWater: 1
     pathCost: 200
-    minElevation: 0.15
-    maxElevation: 0.22
+    minElevation: 0
+    maxElevation: 1
     minMoisture: 0
     maxMoisture: 1
     priority: 90
-    customTexture: {fileID: 2800000, guid: eb09a4e3bbafec54bbf314b7e16262ac, type: 3}
+    customTexture: {fileID: 0}
     variationColor: {r: 0.296, g: 0.424, b: 0.6, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0
     spotColor: {r: 0, g: 0, b: 0, a: 1}
   - id: 3
-    displayName: "\u6C99\u5730"
-    color: {r: 0.68, g: 0.6, b: 0.38, a: 1}
-    isWater: 0
-    pathCost: 120
-    minElevation: 0.22
-    maxElevation: 0.3
-    minMoisture: 0
-    maxMoisture: 1
-    priority: 80
-    customTexture: {fileID: 2800000, guid: 67ea09a6ef183a0408a3d36e73fe0faf, type: 3}
-    variationColor: {r: 0.744, g: 0.68, b: 0.504, a: 1}
-    noiseScale: 0.05
-    variationStrength: 0.4
-    spotCount: 0
-    spotColor: {r: 0, g: 0, b: 0, a: 1}
-  - id: 4
     displayName: "\u96EA\u5730"
     color: {r: 0.86, g: 0.88, b: 0.92, a: 1}
     isWater: 0
     pathCost: 180
-    minElevation: 0.85
+    minElevation: 0.8
     maxElevation: 1
     minMoisture: 0
     maxMoisture: 1
     priority: 70
-    customTexture: {fileID: 2800000, guid: c5cd10abe345e6b4cacfc0f1eb874642, type: 3}
+    customTexture: {fileID: 0}
     variationColor: {r: 0.888, g: 0.904, b: 0.936, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0
     spotColor: {r: 0, g: 0, b: 0, a: 1}
-  - id: 5
+  - id: 4
     displayName: "\u5CA9\u77F3"
     color: {r: 0.32, g: 0.28, b: 0.22, a: 1}
     isWater: 0
     pathCost: 150
-    minElevation: 0.72
-    maxElevation: 0.85
+    minElevation: 0.65
+    maxElevation: 0.8
     minMoisture: 0
     maxMoisture: 1
     priority: 60
-    customTexture: {fileID: 2800000, guid: 8a2c9e246d46587428b168845ad8e51f, type: 3}
+    customTexture: {fileID: 0}
     variationColor: {r: 0.456, g: 0.424, b: 0.376, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 5
+    displayName: "\u96E8\u6797"
+    color: {r: 0.04, g: 0.18, b: 0.04, a: 1}
+    isWater: 0
+    pathCost: 130
+    minElevation: 0.25
+    maxElevation: 0.65
+    minMoisture: 0.7
+    maxMoisture: 1
+    priority: 55
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.23200001, g: 0.344, b: 0.23200001, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0
     spotColor: {r: 0, g: 0, b: 0, a: 1}
   - id: 6
     displayName: "\u5BC6\u6797"
-    color: {r: 0.08, g: 0.2, b: 0.06, a: 1}
+    color: {r: 0.08, g: 0.22, b: 0.08, a: 1}
     isWater: 0
     pathCost: 120
-    minElevation: 0.3
-    maxElevation: 0.72
-    minMoisture: 0.65
-    maxMoisture: 1
+    minElevation: 0.25
+    maxElevation: 0.65
+    minMoisture: 0.5
+    maxMoisture: 0.7
     priority: 50
-    customTexture: {fileID: 2800000, guid: eba91051802b3584ba1e43093eabcd4c, type: 3}
-    variationColor: {r: 0.264, g: 0.36, b: 0.248, a: 1}
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.264, g: 0.376, b: 0.264, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0
@@ -114,12 +114,12 @@ MonoBehaviour:
     color: {r: 0.14, g: 0.32, b: 0.1, a: 1}
     isWater: 0
     pathCost: 80
-    minElevation: 0.3
-    maxElevation: 0.72
-    minMoisture: 0.45
-    maxMoisture: 0.65
+    minElevation: 0.25
+    maxElevation: 0.65
+    minMoisture: 0.3
+    maxMoisture: 0.5
     priority: 40
-    customTexture: {fileID: 2800000, guid: 32c8dfd384f6a8e4f9435975abc9f998, type: 3}
+    customTexture: {fileID: 0}
     variationColor: {r: 0.312, g: 0.456, b: 0.28, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
@@ -130,13 +130,45 @@ MonoBehaviour:
     color: {r: 0.22, g: 0.42, b: 0.12, a: 1}
     isWater: 0
     pathCost: 50
-    minElevation: 0.3
-    maxElevation: 0.72
-    minMoisture: 0
-    maxMoisture: 0.45
-    priority: 10
-    customTexture: {fileID: 2800000, guid: b94c5578016acc2479bb13a088768ec0, type: 3}
+    minElevation: 0.25
+    maxElevation: 0.65
+    minMoisture: 0.15
+    maxMoisture: 0.3
+    priority: 20
+    customTexture: {fileID: 0}
     variationColor: {r: 0.376, g: 0.536, b: 0.296, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 9
+    displayName: "\u6C99\u5730"
+    color: {r: 0.76, g: 0.66, b: 0.42, a: 1}
+    isWater: 0
+    pathCost: 100
+    minElevation: 0.25
+    maxElevation: 0.65
+    minMoisture: 0
+    maxMoisture: 0.15
+    priority: 30
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.80799997, g: 0.72800004, b: 0.536, a: 1}
+    noiseScale: 0.05
+    variationStrength: 0.4
+    spotCount: 0
+    spotColor: {r: 0, g: 0, b: 0, a: 1}
+  - id: 10
+    displayName: "\u6EE9\u6D82"
+    color: {r: 0.6, g: 0.55, b: 0.35, a: 1}
+    isWater: 0
+    pathCost: 90
+    minElevation: 0.15
+    maxElevation: 0.25
+    minMoisture: 0
+    maxMoisture: 1
+    priority: 25
+    customTexture: {fileID: 0}
+    variationColor: {r: 0.68, g: 0.64, b: 0.48, a: 1}
     noiseScale: 0.05
     variationStrength: 0.4
     spotCount: 0

@@ -26,14 +26,15 @@ MonoBehaviour:
   moistureOctaves: 3
   moisturePersistence: 0.5
   moistureLacunarity: 2
+  moistureBias: 0.5
   waterBias: 0
   mountainBias: 0.25
   flatnessBias: 0.2
   seedString: "\u4F4D"
   seed: 1337
   useFalloff: 0
-  falloffStrength: 0.8
-  falloffStart: 0.45
+  falloffStrength: 2.5
+  falloffStart: 0.28
   seaLevel: 0.18
   riverCount: 2
   riverWidth: 1

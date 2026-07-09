@@ -32,12 +32,11 @@ namespace GridMap.Generation
                     int biomeId;
                     if (wm.WaterMask[x, y])
                     {
-                        // 水域格子：由水系统标记的，按高度分配深水/浅水
+                        // 水域格子：强制分配水域地貌
+                        // 优先匹配 DetermineBiome，如果返回非水域则找第一个水域
                         biomeId = br.DetermineBiome(elevation, moisture);
-                        // 确保是水域地貌
                         if (!br.IsWater(biomeId))
                         {
-                            // 找第一个水域地貌
                             foreach (var b in br.biomes)
                             {
                                 if (b.isWater) { biomeId = b.id; break; }
@@ -46,12 +45,22 @@ namespace GridMap.Generation
                     }
                     else
                     {
-                        // 非水域格子：强制跳过水域地貌
-                        // 如果高度落在水域范围，分配为沙地（紧邻水的陆地）
-                        biomeId = br.DetermineBiome(elevation, moisture);
-                        if (br.IsWater(biomeId))
+                        // 非水域格子：用 DetermineBiome 但跳过水域地貌
+                        // 按 priority 从高到低找第一个匹配的非水域地貌
+                        biomeId = -1;
+                        int bestPriority = int.MinValue;
+                        foreach (var b in br.biomes)
                         {
-                            // 找沙地或第一个非水域地貌
+                            if (b.isWater) continue;
+                            if (b.Matches(elevation, moisture) && b.priority > bestPriority)
+                            {
+                                bestPriority = b.priority;
+                                biomeId = b.id;
+                            }
+                        }
+                        // fallback: 第一个非水域地貌
+                        if (biomeId < 0)
+                        {
                             foreach (var b in br.biomes)
                             {
                                 if (!b.isWater) { biomeId = b.id; break; }
