@@ -36,6 +36,9 @@ namespace GridMap.Terrain
         [Range(1, 8)] public int moistureOctaves = 3;
         [Range(0, 1)] public float moisturePersistence = 0.5f;
         [Range(1, 4)] public float moistureLacunarity = 2f;
+        [Range(0f, 1f)]
+        [Tooltip("全局湿度偏移。0=干燥(沙漠/草原)，0.5=正常，1=湿润(雨林/沼泽)")]
+        public float moistureBias = 0.5f;
 
         [Header("分布倾向")]
         [Range(-0.3f, 0.3f)] public float waterBias = 0f;

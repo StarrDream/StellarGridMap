@@ -33,7 +33,7 @@ namespace GridMap.Generation
             rawElev = NoiseGenerator.ApplyBiases(rawElev, ctx.Width, ctx.Height,
                 tc.waterBias, tc.mountainBias, tc.flatnessBias, tc.seaLevel);
 
-            // 湿度噪声
+            // 湿度噪声 + 全局湿度偏移
             float[,] rawMoist = NoiseGenerator.GenerateNoiseMap(
                 ctx.Width, ctx.Height,
                 moistScale, tc.moistureOctaves,
@@ -94,7 +94,9 @@ namespace GridMap.Generation
                     }
 
                     hf.HeightMap[x, y] = Mathf.Clamp01(elevation);
-                    hf.MoistureMap[x, y] = moisture;
+                    // 湿度：噪声值偏移到 [0,1] 后叠加全局湿度偏移
+                    float moist = Mathf.Clamp01(rawMoist[x, y] + (tc.moistureBias - 0.5f) * 2f);
+                    hf.MoistureMap[x, y] = moist;
                 }
             }
 

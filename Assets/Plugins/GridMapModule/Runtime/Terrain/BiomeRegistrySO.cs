@@ -67,18 +67,26 @@ namespace GridMap.Terrain
         public static BiomeRegistrySO CreateDefault()
         {
             var reg = CreateInstance<BiomeRegistrySO>();
-            // 默认8种地貌，带阈值和优先级
-            // 关键：浅水必须低于海平面(0.22)，沙地紧贴海平面上方
+            // 默认地貌：按高度+湿度判定，沙地只在低湿度区出现
+            // 湿度高=雨林/密林，湿度低=沙地/草原
             var defs = new (string name, Color color, int pathCost, bool isWater, float minEl, float maxEl, float minMo, float maxMo, int priority)[]
             {
-                ("深水", new Color(0.04f, 0.10f, 0.28f), 255, true, 0f, 0.15f, 0f, 1f, 100),
-                ("浅水", new Color(0.12f, 0.28f, 0.50f), 200, true, 0.15f, 0.22f, 0f, 1f, 90),
-                ("沙地", new Color(0.68f, 0.60f, 0.38f), 120, false, 0.22f, 0.30f, 0f, 1f, 80),
-                ("雪地", new Color(0.86f, 0.88f, 0.92f), 180, false, 0.85f, 1f, 0f, 1f, 70),
-                ("岩石", new Color(0.32f, 0.28f, 0.22f), 150, false, 0.72f, 0.85f, 0f, 1f, 60),
-                ("密林", new Color(0.08f, 0.20f, 0.06f), 120, false, 0.30f, 0.72f, 0.65f, 1f, 50),
-                ("森林", new Color(0.14f, 0.32f, 0.10f), 80, false, 0.30f, 0.72f, 0.45f, 0.65f, 40),
-                ("草地", new Color(0.22f, 0.42f, 0.12f), 50, false, 0.30f, 0.72f, 0f, 0.45f, 10),
+                // 水域：由水系统标记，不按高度自动判定
+                ("深水", new Color(0.04f, 0.10f, 0.28f), 255, true, 0f, 1f, 0f, 1f, 100),
+                ("浅水", new Color(0.12f, 0.28f, 0.50f), 200, true, 0f, 1f, 0f, 1f, 90),
+                // 高海拔
+                ("雪地", new Color(0.86f, 0.88f, 0.92f), 180, false, 0.80f, 1f, 0f, 1f, 70),
+                ("岩石", new Color(0.32f, 0.28f, 0.22f), 150, false, 0.65f, 0.80f, 0f, 1f, 60),
+                // 中低海拔 + 高湿度 = 雨林
+                ("雨林", new Color(0.04f, 0.18f, 0.04f), 130, false, 0.25f, 0.65f, 0.70f, 1f, 55),
+                // 中低海拔 + 中湿度 = 密林/森林
+                ("密林", new Color(0.08f, 0.22f, 0.08f), 120, false, 0.25f, 0.65f, 0.50f, 0.70f, 50),
+                ("森林", new Color(0.14f, 0.32f, 0.10f), 80, false, 0.25f, 0.65f, 0.30f, 0.50f, 40),
+                // 中低海拔 + 低湿度 = 草地/沙地
+                ("草地", new Color(0.22f, 0.42f, 0.12f), 50, false, 0.25f, 0.65f, 0.15f, 0.30f, 20),
+                ("沙地", new Color(0.76f, 0.66f, 0.42f), 100, false, 0.25f, 0.65f, 0f, 0.15f, 30),
+                // 河岸/水边：低海拔+任意湿度，不强制沙地
+                ("滩涂", new Color(0.60f, 0.55f, 0.35f), 90, false, 0.15f, 0.25f, 0f, 1f, 25),
             };
             foreach (var d in defs)
             {
