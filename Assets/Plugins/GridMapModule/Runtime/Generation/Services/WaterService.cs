@@ -172,17 +172,29 @@ namespace GridMap.Generation
                 }
             }
 
-            // 起始区域强制为陆地
+            // 起始区域强制为陆地（不规则形状）
             int cx = ctx.Width / 2, cy = ctx.Height / 2;
-            float r = tc.startingAreaRadius;
-            for (int y = 0; y < ctx.Height; y++)
-                for (int x = 0; x < ctx.Width; x++)
+            float baseRadius = tc.startingAreaRadius;
+            float noiseOffX = (ctx.WorldSeed % 999) * 0.7f;
+            float noiseOffY = (ctx.WorldSeed % 777) * 0.9f;
+            int ir = Mathf.CeilToInt(baseRadius * 1.5f);
+            for (int y = Mathf.Max(0, cy - ir); y <= Mathf.Min(ctx.Height - 1, cy + ir); y++)
+                for (int x = Mathf.Max(0, cx - ir); x <= Mathf.Min(ctx.Width - 1, cx + ir); x++)
                 {
                     float dx = x - cx, dy = y - cy;
                     float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                    if (dist < r)
+                    if (dist > baseRadius * 1.5f) continue;
+
+                    float nx = dx * 0.12f + noiseOffX;
+                    float ny = dy * 0.12f + noiseOffY;
+                    float n1 = Mathf.PerlinNoise(nx, ny) * 2f - 1f;
+                    float n2 = Mathf.PerlinNoise(nx * 2.5f, ny * 2.5f) * 2f - 1f;
+                    float distortion = (n1 * 0.6f + n2 * 0.4f) * baseRadius * 0.35f;
+                    float effectiveRadius = baseRadius + distortion;
+
+                    if (dist < effectiveRadius)
                     {
-                        float t = 1f - (dist / r);
+                        float t = 1f - (dist / Mathf.Max(1f, effectiveRadius));
                         t = t * t * (3f - 2f * t);
                         float targetH = tc.startingAreaElevation;
                         hf.HeightMap[x, y] = Mathf.Lerp(hf.HeightMap[x, y], targetH, t);

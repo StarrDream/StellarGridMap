@@ -48,6 +48,6 @@ MonoBehaviour:
   lakeIrregularity: 0.6
   startingAreaRadius: 10
   startingAreaElevation: 0.5
-  seedString: 12312312141241
+  seedString: "\u4F4D"
   seed: 1337
   resourceDensity: 0.4
