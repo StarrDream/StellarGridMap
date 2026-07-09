@@ -220,29 +220,48 @@ namespace GridMap.Module.Editor
             EditorGUILayout.LabelField($"实际: {tc.mapWidth} × {tc.mapHeight}");
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("噪声", EditorStyles.boldLabel);
-            // 字符串种子：输入如 MyWorld、Adventure2024，留空则用数字种子
+            EditorGUILayout.LabelField("种子", EditorStyles.boldLabel);
             tc.seedString = EditorGUILayout.TextField("种子(字符串)", tc.seedString);
             if (string.IsNullOrEmpty(tc.seedString))
                 tc.seed = EditorGUILayout.IntField("种子(数字)", tc.seed);
             else
                 EditorGUILayout.LabelField($"有效种子: {tc.effectiveSeed}", EditorStyles.miniLabel);
-            tc.elevationScale = EditorGUILayout.FloatField("海拔缩放", tc.elevationScale);
-            tc.elevationOctaves = EditorGUILayout.IntSlider("倍频", tc.elevationOctaves, 1, 8);
-            tc.terrainSmoothness = EditorGUILayout.Slider("平滑度", tc.terrainSmoothness, 0, 1);
+
+            // ═══ 地形配置 ═══
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("地形配置", EditorStyles.boldLabel);
+            tc.flatness = EditorGUILayout.Slider("平坦度", tc.flatness, 0, 1);
+            tc.mountainStrength = EditorGUILayout.Slider("山峦强度", tc.mountainStrength, 0, 0.5f);
+            tc.smoothness = EditorGUILayout.Slider("平滑度", tc.smoothness, 0, 1);
+            tc.moisture = EditorGUILayout.Slider("湿度", tc.moisture, 0, 1);
+            EditorGUILayout.LabelField("0=干燥(沙地/草原) 0.5=正常 1=湿润(雨林)", EditorStyles.miniLabel);
+
+            // ═══ 水系统配置 ═══
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("水系统配置", EditorStyles.boldLabel);
+            tc.seaLevel = EditorGUILayout.Slider("水位基准", tc.seaLevel, 0.1f, 0.6f);
+            EditorGUILayout.LabelField("水面高度 = 水位基准 × 高度缩放，仅用于雕刻基准", EditorStyles.miniLabel);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("水系统", EditorStyles.boldLabel);
-            tc.seaLevel = EditorGUILayout.Slider("水位基准", tc.seaLevel, 0, 1);
-            EditorGUILayout.LabelField("水位仅用于水面高度和河流/湖泊雕刻基准，不自动产生水", EditorStyles.miniLabel);
-
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("河流与湖泊", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("河流", EditorStyles.boldLabel);
             tc.riverCount = EditorGUILayout.IntSlider("河流数量", tc.riverCount, 0, 8);
-            tc.riverWidth = EditorGUILayout.IntSlider("河道宽度", tc.riverWidth, 1, 3);
-            tc.riverMinLengthMultiplier = EditorGUILayout.Slider("最小长度倍率", tc.riverMinLengthMultiplier, 0.5f, 3f);
-            tc.riverMeanderStrength = EditorGUILayout.Slider("蜿蜒强度", tc.riverMeanderStrength, 0.3f, 0.8f);
+            tc.riverWidth = EditorGUILayout.IntSlider("河道宽度", tc.riverWidth, 1, 5);
+            tc.riverMinLength = EditorGUILayout.Slider("最小长度", tc.riverMinLength, 0.5f, 3f);
+            tc.riverMeander = EditorGUILayout.Slider("蜿蜒强度", tc.riverMeander, 0.3f, 0.8f);
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("湖泊", EditorStyles.boldLabel);
             tc.generateLakes = EditorGUILayout.Toggle("生成湖泊", tc.generateLakes);
+            if (tc.generateLakes)
+            {
+                tc.lakeCount = EditorGUILayout.IntSlider("数量上限", tc.lakeCount, 0, 20);
+                tc.lakeMinRadius = EditorGUILayout.Slider("最小半径", tc.lakeMinRadius, 0.02f, 0.12f);
+                tc.lakeMaxRadius = EditorGUILayout.Slider("最大半径", tc.lakeMaxRadius, 0.05f, 0.20f);
+                tc.lakeIrregularity = EditorGUILayout.Slider("岸线曲折度", tc.lakeIrregularity, 0.3f, 0.7f);
+            }
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("其他", EditorStyles.boldLabel);
             tc.startingAreaRadius = EditorGUILayout.Slider("起始区域", tc.startingAreaRadius, 3, 30);
             tc.resourceDensity = EditorGUILayout.Slider("资源密度", tc.resourceDensity, 0, 1);
 

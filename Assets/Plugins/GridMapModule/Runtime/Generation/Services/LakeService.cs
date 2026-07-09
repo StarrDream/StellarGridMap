@@ -46,19 +46,17 @@ namespace GridMap.Generation
                     }
                 if (tooClose) continue;
 
-                float minR = Mathf.Max(4f, coreW * 0.03f);
-                float maxR = Mathf.Max(8f, coreW * 0.08f);
+                // 湖泊半径：从配置读取（按地图尺寸缩放）
+                float minDim = Mathf.Min(coreW, coreH);
+                float minR = Mathf.Max(4f, minDim * tc.lakeMinRadius);
+                float maxR = Mathf.Max(minR + 2f, minDim * tc.lakeMaxRadius);
                 float baseRadius = minR + (float)rng.NextDouble() * (maxR - minR);
-                float maxAllowedR = Mathf.Sqrt(tc.lakeMaxSize / Mathf.PI);
-                baseRadius = Mathf.Min(baseRadius, maxAllowedR);
 
                 // 噪声参数：每个湖泊独立
                 float noiseOffX = (float)(rng.NextDouble() * 1000);
                 float noiseOffY = (float)(rng.NextDouble() * 1000);
-                // 高频率：让湖岸线有明显的凹凸曲折
-                float noiseFreq = 2f + (float)rng.NextDouble() * 2f;
-                // 大振幅：让半径变化幅度达到 ±50%
-                float noiseAmp = 0.4f + (float)rng.NextDouble() * 0.2f;
+                // 曲折度从配置读取
+                float noiseAmp = tc.lakeIrregularity;
 
                 int ir = Mathf.CeilToInt(baseRadius * (1f + noiseAmp) + 3);
                 bool hasLand = false;
@@ -70,7 +68,7 @@ namespace GridMap.Generation
                         int lx = cx + dx, ly = cy + dy;
                         if (lx < border || lx >= w - border || ly < border || ly >= h - border) continue;
                         float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                        float r = GetIrregularRadius(dx, dy, baseRadius, noiseOffX, noiseOffY, noiseFreq, noiseAmp);
+                        float r = GetIrregularRadius(dx, dy, baseRadius, noiseOffX, noiseOffY, noiseAmp);
                         if (dist <= r && hf.HeightMap[lx, ly] >= seaLevel)
                             hasLand = true;
                     }
@@ -87,7 +85,7 @@ namespace GridMap.Generation
                         float dist = Mathf.Sqrt(dx * dx + dy * dy);
                         if (dist > ir) continue;
 
-                        float r = GetIrregularRadius(dx, dy, baseRadius, noiseOffX, noiseOffY, noiseFreq, noiseAmp);
+                        float r = GetIrregularRadius(dx, dy, baseRadius, noiseOffX, noiseOffY, noiseAmp);
                         float currentH = hf.HeightMap[lx, ly];
 
                         if (dist <= r)
@@ -124,7 +122,7 @@ namespace GridMap.Generation
         /// 产生连贯但曲折的湖岸线。
         /// </summary>
         private static float GetIrregularRadius(int dx, int dy, float baseRadius,
-            float offX, float offY, float freq, float amp)
+            float offX, float offY, float amp)
         {
             // 直接在 dx/dy 空间采样噪声，保证空间连贯性
             float nx = dx * 0.15f + offX;
