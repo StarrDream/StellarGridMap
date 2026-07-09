@@ -66,8 +66,28 @@ namespace GridMap.Generation
                 }
             }
 
+            // 扩展 RiverMask：把河道宽度范围内的格子也标记为 RiverMask
+            // 这样填平时不会误填河道
+            int channelRadius = Mathf.Max(3, tc.effectiveRiverWidth + 2);
+            var riverCells = new List<Vector2Int>();
+            for (int y = 0; y < ctx.Height; y++)
+                for (int x = 0; x < ctx.Width; x++)
+                    if (wm.RiverMask[x, y]) riverCells.Add(new Vector2Int(x, y));
+
+            foreach (var cell in riverCells)
+            {
+                for (int dy = -channelRadius; dy <= channelRadius; dy++)
+                    for (int dx = -channelRadius; dx <= channelRadius; dx++)
+                    {
+                        int nx = cell.x + dx, ny = cell.y + dy;
+                        if (nx < 0 || nx >= ctx.Width || ny < 0 || ny >= ctx.Height) continue;
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (dist <= channelRadius && hf.HeightMap[nx, ny] < tc.seaLevel)
+                            wm.RiverMask[nx, ny] = true;
+                    }
+            }
+
             // 填平所有残留水缝：低于海平面但不在 LakeMask 和 RiverMask 中的格子
-            // 这必须在湖泊和河流都完成之后执行
             int border = tc.effectiveBorderWidth;
             int filledCount = 0;
             for (int y = border; y < ctx.Height - border; y++)
