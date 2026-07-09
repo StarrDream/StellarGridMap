@@ -40,7 +40,7 @@ namespace GridMap.Generation
             {
                 hf.Rivers = RiverGenerator.GenerateRivers(
                     hf.HeightMap, ctx.Width, ctx.Height,
-                    tc.riverCount, tc.riverWidth,
+                    tc.riverCount, tc.effectiveRiverWidth,
                     tc.seaLevel, ctx.GetStageSeed("River"),
                     tc.riverMinLengthMultiplier, tc.riverMeanderStrength);
             }

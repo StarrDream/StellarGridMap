@@ -15,8 +15,14 @@ namespace GridMap.Terrain
         public float heightScale = 18f;
 
         [Header("边界墙")]
-        [Tooltip("地图外围环境墙宽度。实际生成 = mapWidth + border*2，只有核心区域可建造")]
+        [Tooltip("地图外围环境墙最小宽度。实际宽度 = Max(此值, coreWidth * 0.1)")]
         [Range(0, 50)] public int borderWidth = 14;
+
+        /// <summary>实际边界墙宽度（按地图尺寸缩放）</summary>
+        public int effectiveBorderWidth => Mathf.Max(borderWidth, Mathf.RoundToInt(coreWidth * 0.1f));
+
+        /// <summary>实际河道宽度（按地图尺寸缩放）</summary>
+        public int effectiveRiverWidth => Mathf.Max(riverWidth, Mathf.RoundToInt(coreWidth / 64f));
 
         [Header("噪声参数")]
         public float elevationScale = 35f;
@@ -75,9 +81,9 @@ namespace GridMap.Terrain
         public int coreHeight => GetMapHeight();
 
         /// <summary>实际生成宽度（含边界墙）</summary>
-        public int totalWidth => coreWidth + borderWidth * 2;
+        public int totalWidth => coreWidth + effectiveBorderWidth * 2;
         /// <summary>实际生成高度（含边界墙）</summary>
-        public int totalHeight => coreHeight + borderWidth * 2;
+        public int totalHeight => coreHeight + effectiveBorderWidth * 2;
 
         /// <summary>有效种子：如果 seedString 非空则用字符串哈希，否则用数字 seed</summary>
         public int effectiveSeed =>

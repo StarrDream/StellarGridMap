@@ -12,10 +12,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3a823a7e26b120f42b15186ce19d7340, type: 3}
   m_Name: TerrainConfig
   m_EditorClassIdentifier: 
-  mapSize: 1
+  mapSize: 4
   customWidth: 256
   customHeight: 256
   heightScale: 18
+  borderWidth: 14
   elevationScale: 28
   elevationOctaves: 3
   elevationPersistence: 0.3
@@ -28,7 +29,7 @@ MonoBehaviour:
   waterBias: 0
   mountainBias: 0.25
   flatnessBias: 0.2
-  seedString: 124
+  seedString: "\u4F4D"
   seed: 1337
   useFalloff: 0
   falloffStrength: 0.8

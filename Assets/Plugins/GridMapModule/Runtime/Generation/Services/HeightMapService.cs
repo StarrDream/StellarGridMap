@@ -43,7 +43,7 @@ namespace GridMap.Generation
             // 写入 HeightMap + 衰减 + 中心平坦权重 + 边界墙
             int cx = ctx.Width / 2, cy = ctx.Height / 2;
             float centerRadius = Mathf.Min(ctx.TerrainConfig.coreWidth, ctx.TerrainConfig.coreHeight) * 0.80f;
-            int border = ctx.TerrainConfig.borderWidth;
+            int border = ctx.TerrainConfig.effectiveBorderWidth;
             for (int y = 0; y < ctx.Height; y++)
             {
                 for (int x = 0; x < ctx.Width; x++)

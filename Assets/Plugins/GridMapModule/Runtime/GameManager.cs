@@ -107,7 +107,7 @@ namespace GridMap.Core
             // 相机限制在核心区域内，不让玩家看到边界墙
             float coreW = terrainData.coreWidth;
             float coreH = terrainData.coreHeight;
-            int border = terrainData.borderWidth;
+            int border = terrainData.effectiveBorderWidth;
             float cx = border + coreW / 2f;
             float cz = border + coreH / 2f;
             cameraController.SetBounds(coreW + border, coreH + border, border);
