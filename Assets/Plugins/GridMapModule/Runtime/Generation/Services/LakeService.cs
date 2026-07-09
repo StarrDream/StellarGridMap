@@ -5,7 +5,7 @@ namespace GridMap.Generation
 {
     /// <summary>
     /// 湖泊生成 — 文档 §7.5 水源系统
-    /// 在河流雕刻之前，识别自然洼地并加深形成圆形湖泊。
+    /// 在河流雕刻之前，主动在核心区域内生成圆形湖泊。
     /// 管线顺序：噪声地形 → 湖泊雕刻 → 河流雕刻
     /// </summary>
     public static class LakeService
@@ -20,93 +20,64 @@ namespace GridMap.Generation
             int w = ctx.Width, h = ctx.Height;
             float seaLevel = tc.seaLevel;
             int border = tc.effectiveBorderWidth;
+            var rng = new System.Random(ctx.GetStageSeed("Lake"));
 
-            // 1. 找所有低于海平面的洼地区域（Flood Fill）
-            var visited = new bool[w, h];
-            var basins = new List<List<Vector2Int>>();
+            int coreW = tc.coreWidth, coreH = tc.coreHeight;
+            // 湖泊数量：按地图尺寸缩放
+            int targetCount = Mathf.Clamp(Mathf.RoundToInt(coreW / 64f * tc.lakeMaxCount / 6f), 1, tc.lakeMaxCount);
 
-            for (int y = border; y < h - border; y++)
-            {
-                for (int x = border; x < w - border; x++)
-                {
-                    if (visited[x, y]) continue;
-                    if (hf.HeightMap[x, y] >= seaLevel) continue;
-
-                    var basin = new List<Vector2Int>();
-                    var queue = new Queue<Vector2Int>();
-                    queue.Enqueue(new Vector2Int(x, y));
-                    visited[x, y] = true;
-                    int minX = x, maxX = x, minY = y, maxY = y;
-
-                    while (queue.Count > 0)
-                    {
-                        var cur = queue.Dequeue();
-                        basin.Add(cur);
-                        if (cur.x < minX) minX = cur.x; if (cur.x > maxX) maxX = cur.x;
-                        if (cur.y < minY) minY = cur.y; if (cur.y > maxY) maxY = cur.y;
-
-                        int[] dx = { 1, -1, 0, 0 };
-                        int[] dy = { 0, 0, 1, -1 };
-                        for (int d = 0; d < 4; d++)
-                        {
-                            int nx = cur.x + dx[d], ny = cur.y + dy[d];
-                            if (nx < border || nx >= w - border || ny < border || ny >= h - border) continue;
-                            if (visited[nx, ny]) continue;
-                            if (hf.HeightMap[nx, ny] >= seaLevel) continue;
-                            visited[nx, ny] = true;
-                            queue.Enqueue(new Vector2Int(nx, ny));
-                        }
-                    }
-
-                    if (basin.Count < tc.lakeMinSize) continue;
-
-                    // 形状过滤：长宽比和填充率，避免细长水缝
-                    int bw = maxX - minX + 1, bh = maxY - minY + 1;
-                    float aspect = (float)Mathf.Max(bw, bh) / Mathf.Max(1, Mathf.Min(bw, bh));
-                    if (aspect > 2.5f) continue;
-                    float fillRatio = (float)basin.Count / (bw * bh);
-                    if (fillRatio < 0.3f) continue;
-
-                    basins.Add(basin);
-                }
-            }
-
-            // 限制湖泊数量
-            if (basins.Count > tc.lakeMaxCount)
-            {
-                basins.Sort((a, b) => b.Count.CompareTo(a.Count));
-                basins = basins.GetRange(0, tc.lakeMaxCount);
-            }
-
-            // 2. 加深每个湖泊为圆形水体
+            float lakeDepth = seaLevel - 0.08f;
             int lakeCount = 0;
-            foreach (var basin in basins)
-            {
-                // 计算湖泊中心和半径
-                float cx = 0, cy = 0;
-                foreach (var c in basin) { cx += c.x; cy += c.y; }
-                cx /= basin.Count; cy /= basin.Count;
 
-                // 用平均距离作为湖泊半径（比 maxRadius 更稳定，避免细长突出）
-                float avgRadius = 0;
-                foreach (var c in basin)
-                    avgRadius += Mathf.Sqrt((c.x - cx) * (c.x - cx) + (c.y - cy) * (c.y - cy));
-                avgRadius /= basin.Count;
-                float lakeRadius = Mathf.Max(avgRadius * 1.2f, 4f);
+            for (int i = 0; i < targetCount * 3; i++) // 多次尝试
+            {
+                if (lakeCount >= targetCount) break;
+
+                // 在核心区域内随机选位置（避开边界墙和起始区）
+                int cx = border + rng.Next(coreW / 4, coreW * 3 / 4);
+                int cy = border + rng.Next(coreH / 4, coreH * 3 / 4);
+
+                // 检查是否离已有湖泊太近
+                bool tooClose = false;
+                for (int dy = -20; dy <= 20 && !tooClose; dy++)
+                    for (int dx = -20; dx <= 20 && !tooClose; dx++)
+                    {
+                        int nx = cx + dx, ny = cy + dy;
+                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                        if (wm.LakeMask[nx, ny]) tooClose = true;
+                    }
+                if (tooClose) continue;
+
+                // 随机湖泊半径（按地图尺寸缩放）
+                float minR = Mathf.Max(4f, coreW * 0.03f);
+                float maxR = Mathf.Max(8f, coreW * 0.08f);
+                float lakeRadius = minR + (float)rng.NextDouble() * (maxR - minR);
 
                 // 限制最大尺寸
-                float maxAllowedRadius = Mathf.Sqrt(tc.lakeMaxSize / Mathf.PI);
-                lakeRadius = Mathf.Min(lakeRadius, maxAllowedRadius);
+                float maxAllowedR = Mathf.Sqrt(tc.lakeMaxSize / Mathf.PI);
+                lakeRadius = Mathf.Min(lakeRadius, maxAllowedR);
 
-                float lakeDepth = seaLevel - 0.08f;
                 int ir = Mathf.CeilToInt(lakeRadius + 2);
+                bool hasLand = false;
 
-                // 圆形雕刻：中心最深，边缘渐变
+                // 先检查：这个位置是否有足够的陆地可以挖湖
+                for (int dy = -ir; dy <= ir; dy++)
+                    for (int dx = -ir; dx <= ir; dx++)
+                    {
+                        int lx = cx + dx, ly = cy + dy;
+                        if (lx < border || lx >= w - border || ly < border || ly >= h - border) continue;
+                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        if (dist <= lakeRadius && hf.HeightMap[lx, ly] >= seaLevel)
+                            hasLand = true;
+                    }
+                if (!hasLand) continue;
+
+                // 圆形雕刻：中心最深，边缘渐变到水面
                 for (int dy = -ir; dy <= ir; dy++)
                 {
                     for (int dx = -ir; dx <= ir; dx++)
                     {
-                        int lx = Mathf.RoundToInt(cx) + dx, ly = Mathf.RoundToInt(cy) + dy;
+                        int lx = cx + dx, ly = cy + dy;
                         if (lx < border || lx >= w - border || ly < border || ly >= h - border) continue;
 
                         float dist = Mathf.Sqrt(dx * dx + dy * dy);
@@ -124,7 +95,7 @@ namespace GridMap.Generation
                         }
                         else
                         {
-                            // 湖岸：缓坡过渡（2 格范围）
+                            // 湖岸：2 格缓坡过渡
                             float shoreDist = dist - lakeRadius;
                             float blend = Mathf.Clamp01(1f - shoreDist / 2f) * 0.4f;
                             if (currentH < seaLevel + 0.08f)
@@ -140,18 +111,16 @@ namespace GridMap.Generation
                 lakeCount++;
             }
 
-            // 3. 填平未被选为湖泊的残留水域（消除噪音细缝）
+            // 填平所有未被选为湖泊的残留水缝（噪声产生的细小洼地）
             for (int y = border; y < h - border; y++)
                 for (int x = border; x < w - border; x++)
                 {
                     if (!wm.LakeMask[x, y] && hf.HeightMap[x, y] < seaLevel)
-                    {
                         hf.HeightMap[x, y] = seaLevel + 0.01f;
-                    }
                 }
 
             if (lakeCount > 0)
-                Debug.Log("[LakeService] 生成 " + lakeCount + " 个湖泊 (" + basins.Count + " 个洼地)");
+                Debug.Log("[LakeService] 生成 " + lakeCount + " 个湖泊");
         }
     }
 }

@@ -29,13 +29,13 @@ MonoBehaviour:
   waterBias: 0
   mountainBias: 0.25
   flatnessBias: 0.2
-  seedString: "\u4F4D"
+  seedString: 
   seed: 1337
   useFalloff: 0
   falloffStrength: 0.8
   falloffStart: 0.45
   seaLevel: 0.18
-  riverCount: 2
+  riverCount: 0
   riverWidth: 1
   riverMinLengthMultiplier: 1.2
   riverMeanderStrength: 0.55
