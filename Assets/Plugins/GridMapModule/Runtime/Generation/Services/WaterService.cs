@@ -91,8 +91,9 @@ namespace GridMap.Generation
             // 所有其他低于 seaLevel 的格子一律填平 — 噪声凹陷不自动成为水
             int border = tc.effectiveBorderWidth;
             int filledCount = 0;
-            for (int y = border; y < ctx.Height - border; y++)
-                for (int x = border; x < ctx.Width - border; x++)
+            // 填平所有非湖泊/非河流的低于海平面格子（包括边界墙区域）
+            for (int y = 0; y < ctx.Height; y++)
+                for (int x = 0; x < ctx.Width; x++)
                 {
                     if (hf.HeightMap[x, y] < tc.seaLevel && !wm.LakeMask[x, y] && !wm.RiverMask[x, y])
                     {
@@ -103,33 +104,11 @@ namespace GridMap.Generation
             if (filledCount > 0)
                 Debug.Log("[WaterService] 填平噪声凹陷: " + filledCount + " 格");
 
-            // 生成 WaterMask：高程低于 seaLevel 的格子 = 水
-            for (int y = 0; y < ctx.Height; y++)
-            {
-                for (int x = 0; x < ctx.Width; x++)
-                {
-                    bool isWater = hf.HeightMap[x, y] < tc.seaLevel;
-                    wm.WaterMask[x, y] = isWater;
-                }
-            }
-
-            // 标记河流格子到 WaterMask
-            foreach (var river in hf.Rivers)
-            {
-                foreach (var cell in river)
-                {
-                    if (cell.x >= 0 && cell.x < ctx.Width && cell.y >= 0 && cell.y < ctx.Height)
-                    {
-                        wm.WaterMask[cell.x, cell.y] = true;
-                    }
-                }
-            }
-
-            // 标记湖泊格子到 WaterMask
+            // 生成 WaterMask：只有 LakeMask 和 RiverMask 标记的格子才是水
+            // 地形噪声不再自动产生水 — 水只能由水系统管线(湖泊/河流)产生
             for (int y = 0; y < ctx.Height; y++)
                 for (int x = 0; x < ctx.Width; x++)
-                    if (wm.LakeMask[x, y])
-                        wm.WaterMask[x, y] = true;
+                    wm.WaterMask[x, y] = wm.LakeMask[x, y] || wm.RiverMask[x, y];
 
             // 计算 WaterDistanceMap (BFS)
             ComputeWaterDistance(ctx);

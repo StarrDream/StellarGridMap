@@ -5,14 +5,16 @@ namespace GridMap.Generation
 {
     /// <summary>
     /// 阶段 10：Biome / 地表类型分配 — 文档 §7.10
-    /// 阶段 08：语义 Mask 补充 — 文档 §7.8
     /// 根据 HeightMap + MoistureMap + WaterMask 分配 BiomeMap。
+    /// 关键：只有 WaterMask 标记的格子才分配水域地貌，
+    /// 地形噪声凹陷不算水 — 水只能由水系统管线产生。
     /// </summary>
     public static class BiomeAssignmentService
     {
         public static void Generate(WorldGenerationContext ctx)
         {
             var hf = ctx.HeightField;
+            var wm = ctx.Water;
             var br = ctx.BiomeRegistry;
             if (br == null) return;
 
@@ -24,10 +26,40 @@ namespace GridMap.Generation
                     float moisture = hf.MoistureMap[x, y];
 
                     // 河流附近湿度加成
-                    if (ctx.Water.WaterDistanceMap[x, y] < 4)
-                        moisture = Mathf.Clamp01(moisture + 0.15f * (1f - ctx.Water.WaterDistanceMap[x, y] / 4f));
+                    if (wm.WaterDistanceMap[x, y] < 4)
+                        moisture = Mathf.Clamp01(moisture + 0.15f * (1f - wm.WaterDistanceMap[x, y] / 4f));
 
-                    hf.BiomeMap[x, y] = br.DetermineBiome(elevation, moisture);
+                    int biomeId;
+                    if (wm.WaterMask[x, y])
+                    {
+                        // 水域格子：由水系统标记的，按高度分配深水/浅水
+                        biomeId = br.DetermineBiome(elevation, moisture);
+                        // 确保是水域地貌
+                        if (!br.IsWater(biomeId))
+                        {
+                            // 找第一个水域地貌
+                            foreach (var b in br.biomes)
+                            {
+                                if (b.isWater) { biomeId = b.id; break; }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // 非水域格子：强制跳过水域地貌
+                        // 如果高度落在水域范围，分配为沙地（紧邻水的陆地）
+                        biomeId = br.DetermineBiome(elevation, moisture);
+                        if (br.IsWater(biomeId))
+                        {
+                            // 找沙地或第一个非水域地貌
+                            foreach (var b in br.biomes)
+                            {
+                                if (!b.isWater) { biomeId = b.id; break; }
+                            }
+                        }
+                    }
+
+                    hf.BiomeMap[x, y] = biomeId;
                 }
             }
         }
