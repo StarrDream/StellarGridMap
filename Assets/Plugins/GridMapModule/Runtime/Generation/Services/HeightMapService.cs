@@ -54,16 +54,12 @@ namespace GridMap.Generation
                         elevation = ApplyFalloff(x, y, elevation, ctx.Width, ctx.Height,
                             tc.falloffStrength, tc.falloffStart);
 
-                    // 判断是否在边界墙区域
-                    bool inBorder = x < border || x >= ctx.Width - border || y < border || y >= ctx.Height - border;
-
-                    if (inBorder && border > 0)
+                    if (border > 0 && (x < border || x >= ctx.Width - border || y < border || y >= ctx.Height - border))
                     {
-                        // 边界墙：高耸山脉，越高越好
+                        // 边界墙（仅 Valley 预设）：高耸山脉
                         float distToEdge = Mathf.Min(x, y, ctx.Width - 1 - x, ctx.Height - 1 - y);
                         float wallWeight = 1f - Mathf.Clamp01(distToEdge / border);
                         wallWeight = wallWeight * wallWeight;
-                        // 强制推到 1.0，再叠加噪声让山峦有起伏
                         float wallNoise = Mathf.PerlinNoise(x * 0.05f, y * 0.05f) * 0.1f;
                         elevation = Mathf.Lerp(elevation, 1.0f, wallWeight * 0.95f + 0.05f);
                         elevation += wallNoise * wallWeight;
@@ -76,10 +72,8 @@ namespace GridMap.Generation
                         centerWeight = centerWeight * centerWeight * (3f - 2f * centerWeight);
 
                         float flatTarget = tc.seaLevel + 0.15f;
-                        // 中心区域几乎完全平坦
                         elevation = Mathf.Lerp(elevation, flatTarget, centerWeight * 0.98f);
 
-                        // 边缘提升：三次方让中心不受影响
                         float edgeWeight = 1f - centerWeight;
                         if (tc.mountainBias > 0.05f)
                         {

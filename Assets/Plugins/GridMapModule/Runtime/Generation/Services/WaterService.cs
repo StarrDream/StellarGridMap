@@ -119,8 +119,8 @@ namespace GridMap.Generation
         }
 
         /// <summary>
-        /// 水域为主模式：先铺满水，噪声生成陆地岛屿。
-        /// 噪声值高的地方 = 陆地，低的地方 = 水。
+        /// 水域为主模式：地形噪声值高的地方 = 陆地，低的地方 = 水。
+        /// 不是以高度阈值区分，而是以噪声值排序区分。
         /// 陆地占比由 landRatio 控制。
         /// </summary>
         private static void GenerateWaterDominant(WorldGenerationContext ctx)
@@ -131,41 +131,46 @@ namespace GridMap.Generation
             float seaLevel = tc.seaLevel;
             int border = tc.effectiveBorderWidth;
 
-            // 噪声值高的地方是陆地，低的地方是水
-            // landRatio 控制陆地占比：阈值 = 1 - landRatio
-            // 噪声 > 阈值 = 陆地，噪声 <= 阈值 = 水
-            float landThreshold = 1f - tc.landRatio;
-
-            // 先统计有多少陆地
-            int landCount = 0;
+            // 收集所有核心区域格子的噪声值，排序找 landRatio 分位点
+            var cells = new List<(int x, int y, float noise)>();
             for (int y = 0; y < ctx.Height; y++)
                 for (int x = 0; x < ctx.Width; x++)
                 {
-                    if (x < border || x >= ctx.Width - border || y < border || y >= ctx.Height - border)
+                    if (border > 0 && (x < border || x >= ctx.Width - border || y < border || y >= ctx.Height - border))
                     {
-                        // 边界墙：强制为陆地（高耸山脉）
+                        // 边界墙（如果有）：强制为陆地
                         hf.HeightMap[x, y] = Mathf.Max(hf.HeightMap[x, y], 0.9f);
                         continue;
                     }
-                    // 核心区域：高于 landThreshold 的是陆地，低于的是水
-                    if (hf.HeightMap[x, y] > landThreshold)
-                    {
-                        // 陆地：拉高到 seaLevel 以上
-                        float landH = Mathf.Lerp(seaLevel + 0.05f, 0.9f,
-                            (hf.HeightMap[x, y] - landThreshold) / Mathf.Max(0.01f, 1f - landThreshold));
-                        hf.HeightMap[x, y] = landH;
-                        landCount++;
-                    }
-                    else
-                    {
-                        // 水域：压到 seaLevel 以下
-                        float waterH = Mathf.Lerp(seaLevel - 0.12f, seaLevel - 0.01f,
-                            hf.HeightMap[x, y] / Mathf.Max(0.01f, landThreshold));
-                        hf.HeightMap[x, y] = waterH;
-                        // 标记为水域（不是河流也不是湖泊，是天然水体）
-                        wm.WaterMask[x, y] = true;
-                    }
+                    cells.Add((x, y, hf.HeightMap[x, y]));
                 }
+
+            // 按噪声值从高到低排序，前 landRatio% 是陆地
+            cells.Sort((a, b) => b.noise.CompareTo(a.noise));
+            int landCellCount = Mathf.RoundToInt(cells.Count * tc.landRatio);
+            float landThreshold = landCellCount > 0 && landCellCount < cells.Count
+                ? cells[landCellCount - 1].noise
+                : 0.5f;
+
+            // 分配：噪声 > landThreshold = 陆地，否则 = 水
+            int actualLand = 0;
+            foreach (var (x, y, noise) in cells)
+            {
+                if (noise >= landThreshold)
+                {
+                    // 陆地：映射到 seaLevel 以上
+                    float t = (noise - landThreshold) / Mathf.Max(0.01f, 1f - landThreshold);
+                    hf.HeightMap[x, y] = Mathf.Lerp(seaLevel + 0.05f, 0.9f, t);
+                    actualLand++;
+                }
+                else
+                {
+                    // 水域：映射到 seaLevel 以下
+                    float t = noise / Mathf.Max(0.01f, landThreshold);
+                    hf.HeightMap[x, y] = Mathf.Lerp(seaLevel - 0.12f, seaLevel - 0.01f, t);
+                    wm.WaterMask[x, y] = true;
+                }
+            }
 
             // 起始区域强制为陆地
             int cx = ctx.Width / 2, cy = ctx.Height / 2;
@@ -181,7 +186,7 @@ namespace GridMap.Generation
                         t = t * t * (3f - 2f * t);
                         float targetH = tc.startingAreaElevation;
                         hf.HeightMap[x, y] = Mathf.Lerp(hf.HeightMap[x, y], targetH, t);
-                        wm.WaterMask[x, y] = false; // 起始区不可能是水
+                        wm.WaterMask[x, y] = false;
                     }
                 }
 
@@ -209,8 +214,8 @@ namespace GridMap.Generation
 
             HeightMapService.ComputeSlopeMap(ctx);
 
-            float waterRatio = (ctx.Width * ctx.Height - landCount) * 100f / (ctx.Width * ctx.Height);
-            Debug.Log("[WaterService] 水域为主模式: 陆地=" + landCount + "格 (" + (100f - waterRatio).ToString("F1") + "%) 水=" + waterRatio.ToString("F1") + "%");
+            float waterRatio = (ctx.Width * ctx.Height - actualLand) * 100f / (ctx.Width * ctx.Height);
+            Debug.Log("[WaterService] 水域为主模式: 陆地=" + actualLand + "格 (" + (100f - waterRatio).ToString("F1") + "%) 水=" + waterRatio.ToString("F1") + "%");
         }
 
         /// <summary>
