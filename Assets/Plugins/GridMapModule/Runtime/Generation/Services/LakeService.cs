@@ -111,14 +111,6 @@ namespace GridMap.Generation
                 lakeCount++;
             }
 
-            // 填平所有未被选为湖泊的残留水缝（噪声产生的细小洼地）
-            for (int y = border; y < h - border; y++)
-                for (int x = border; x < w - border; x++)
-                {
-                    if (!wm.LakeMask[x, y] && hf.HeightMap[x, y] < seaLevel)
-                        hf.HeightMap[x, y] = seaLevel + 0.01f;
-                }
-
             if (lakeCount > 0)
                 Debug.Log("[LakeService] 生成 " + lakeCount + " 个湖泊");
         }

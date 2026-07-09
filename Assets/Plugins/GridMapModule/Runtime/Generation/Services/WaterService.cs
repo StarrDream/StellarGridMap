@@ -56,6 +56,32 @@ namespace GridMap.Generation
             // 河流雕刻后重算 SlopeMap — 文档 §8 注意事项
             HeightMapService.ComputeSlopeMap(ctx);
 
+            // 标记河流格子到 RiverMask（在 WaterMask 生成之前）
+            foreach (var river in hf.Rivers)
+            {
+                foreach (var cell in river)
+                {
+                    if (cell.x >= 0 && cell.x < ctx.Width && cell.y >= 0 && cell.y < ctx.Height)
+                        wm.RiverMask[cell.x, cell.y] = true;
+                }
+            }
+
+            // 填平所有残留水缝：低于海平面但不在 LakeMask 和 RiverMask 中的格子
+            // 这必须在湖泊和河流都完成之后执行
+            int border = tc.effectiveBorderWidth;
+            int filledCount = 0;
+            for (int y = border; y < ctx.Height - border; y++)
+                for (int x = border; x < ctx.Width - border; x++)
+                {
+                    if (hf.HeightMap[x, y] < tc.seaLevel && !wm.LakeMask[x, y] && !wm.RiverMask[x, y])
+                    {
+                        hf.HeightMap[x, y] = tc.seaLevel + 0.01f;
+                        filledCount++;
+                    }
+                }
+            if (filledCount > 0)
+                Debug.Log("[WaterService] 填平残留水缝: " + filledCount + " 格");
+
             // 生成 WaterMask：高程低于 seaLevel 的格子 = 水
             for (int y = 0; y < ctx.Height; y++)
             {
@@ -66,14 +92,13 @@ namespace GridMap.Generation
                 }
             }
 
-            // 标记河流格子
+            // 标记河流格子到 WaterMask
             foreach (var river in hf.Rivers)
             {
                 foreach (var cell in river)
                 {
                     if (cell.x >= 0 && cell.x < ctx.Width && cell.y >= 0 && cell.y < ctx.Height)
                     {
-                        wm.RiverMask[cell.x, cell.y] = true;
                         wm.WaterMask[cell.x, cell.y] = true;
                     }
                 }
