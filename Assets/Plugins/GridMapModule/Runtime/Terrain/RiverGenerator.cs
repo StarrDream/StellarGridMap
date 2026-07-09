@@ -204,49 +204,62 @@ namespace GridMap.Terrain
             int bankRadius = channelRadius + 6;
             int blendRadius = channelRadius + 14;
 
-            var affected = new Dictionary<Vector2Int, float>();
+            // 使用 float[,] 直接标记距离，避免 Dictionary 开销
+            float[,] distMap = new float[w, h];
+            bool[,] touched = new bool[w, h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    distMap[x, y] = float.MaxValue;
+
             foreach (var cell in path)
             {
-                for (int dy = -blendRadius; dy <= blendRadius; dy++)
+                int startX = Mathf.Max(0, cell.x - blendRadius);
+                int endX = Mathf.Min(w - 1, cell.x + blendRadius);
+                int startY = Mathf.Max(0, cell.y - blendRadius);
+                int endY = Mathf.Min(h - 1, cell.y + blendRadius);
+                for (int y = startY; y <= endY; y++)
                 {
-                    for (int dx = -blendRadius; dx <= blendRadius; dx++)
+                    for (int x = startX; x <= endX; x++)
                     {
-                        int x = cell.x + dx;
-                        int y = cell.y + dy;
-                        if (x < 0 || x >= w || y < 0 || y >= h) continue;
-                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                        float dist = Mathf.Sqrt((x - cell.x) * (x - cell.x) + (y - cell.y) * (y - cell.y));
                         if (dist > blendRadius) continue;
-                        var key = new Vector2Int(x, y);
-                        if (!affected.ContainsKey(key) || affected[key] > dist)
-                            affected[key] = dist;
+                        if (dist < distMap[x, y])
+                        {
+                            distMap[x, y] = dist;
+                            touched[x, y] = true;
+                        }
                     }
                 }
             }
 
-            foreach (var kvp in affected)
+            for (int y = 0; y < h; y++)
             {
-                var pos = kvp.Key;
-                float dist = kvp.Value;
-                float current = heightMap[pos.x, pos.y];
+                for (int x = 0; x < w; x++)
+                {
+                    if (!touched[x, y]) continue;
+                    float dist = distMap[x, y];
+                    float current = heightMap[x, y];
 
-                if (dist <= channelRadius)
-                {
-                    float t = dist / Mathf.Max(1f, channelRadius);
-                    float maxH = seaLevel - 0.01f;
-                    float targetH = Mathf.Lerp(riverTarget, maxH, t * 0.5f);
-                    heightMap[pos.x, pos.y] = Mathf.Min(current, targetH);
-                }
-                else if (dist <= bankRadius)
-                {
-                    float t = (dist - channelRadius) / Mathf.Max(1f, bankRadius - channelRadius);
-                    float blend = (1f - t) * (1f - t) * 0.85f;
-                    heightMap[pos.x, pos.y] = Mathf.Lerp(current, bankTarget, blend);
-                }
-                else
-                {
-                    float t = (dist - bankRadius) / Mathf.Max(1f, blendRadius - bankRadius);
-                    float blend = (1f - t) * (1f - t) * 0.3f;
-                    heightMap[pos.x, pos.y] = Mathf.Lerp(current, bankTarget, blend);
+                    if (dist <= channelRadius)
+                    {
+                        // 河道：强制压到水面以下，保证连续
+                        float t = dist / Mathf.Max(1f, channelRadius);
+                        float maxH = seaLevel - 0.01f;
+                        float targetH = Mathf.Lerp(riverTarget, maxH, t * 0.5f);
+                        heightMap[x, y] = Mathf.Min(current, targetH);
+                    }
+                    else if (dist <= bankRadius)
+                    {
+                        float t = (dist - channelRadius) / Mathf.Max(1f, bankRadius - channelRadius);
+                        float blend = (1f - t) * (1f - t) * 0.85f;
+                        heightMap[x, y] = Mathf.Lerp(current, bankTarget, blend);
+                    }
+                    else
+                    {
+                        float t = (dist - bankRadius) / Mathf.Max(1f, blendRadius - bankRadius);
+                        float blend = (1f - t) * (1f - t) * 0.3f;
+                        heightMap[x, y] = Mathf.Lerp(current, bankTarget, blend);
+                    }
                 }
             }
         }

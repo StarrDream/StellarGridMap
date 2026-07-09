@@ -60,11 +60,13 @@ namespace GridMap.Generation
                     if (inBorder && border > 0)
                     {
                         // 边界墙：高耸山脉，越高越好
-                        // 距边界越近越高
                         float distToEdge = Mathf.Min(x, y, ctx.Width - 1 - x, ctx.Height - 1 - y);
                         float wallWeight = 1f - Mathf.Clamp01(distToEdge / border);
                         wallWeight = wallWeight * wallWeight;
-                        elevation = Mathf.Lerp(elevation, 0.95f, wallWeight * 0.9f + 0.1f);
+                        // 强制推到 1.0，再叠加噪声让山峦有起伏
+                        float wallNoise = Mathf.PerlinNoise(x * 0.05f, y * 0.05f) * 0.1f;
+                        elevation = Mathf.Lerp(elevation, 1.0f, wallWeight * 0.95f + 0.05f);
+                        elevation += wallNoise * wallWeight;
                     }
                     else
                     {
