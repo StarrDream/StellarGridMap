@@ -30,7 +30,7 @@ MonoBehaviour:
   waterBias: 0
   mountainBias: 0.25
   flatnessBias: 0.2
-  seedString: "\u4F4D"
+  seedString: 442112321421
   seed: 1337
   useFalloff: 0
   falloffStrength: 2.5

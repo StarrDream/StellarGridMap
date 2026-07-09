@@ -247,10 +247,8 @@ namespace GridMap.UI
                 GUILayout.Label("<color=#6fa8ff><b>地貌控制</b></color>", smallLabel);
                 GUILayout.Label($"平滑度: {td.terrainSmoothness:F2}", smallLabel);
                 td.terrainSmoothness = GUILayout.HorizontalSlider(td.terrainSmoothness, 0f, 1f);
-                GUILayout.Label($"水域倾向: {td.waterBias:F2}", smallLabel);
-                td.waterBias = GUILayout.HorizontalSlider(td.waterBias, -0.3f, 0.3f);
                 GUILayout.Label($"山脉倾向: {td.mountainBias:F2}", smallLabel);
-                td.mountainBias = GUILayout.HorizontalSlider(td.mountainBias, -0.3f, 0.3f);
+                td.mountainBias = GUILayout.HorizontalSlider(td.mountainBias, 0f, 0.5f);
                 GUILayout.Label($"平坦度: {td.flatnessBias:F2}", smallLabel);
                 td.flatnessBias = GUILayout.HorizontalSlider(td.flatnessBias, 0f, 1f);
             }

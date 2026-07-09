@@ -232,22 +232,17 @@ namespace GridMap.Module.Editor
             tc.terrainSmoothness = EditorGUILayout.Slider("平滑度", tc.terrainSmoothness, 0, 1);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("阈值", EditorStyles.boldLabel);
-            tc.seaLevel = EditorGUILayout.Slider("海平面", tc.seaLevel, 0, 1);
-            EditorGUILayout.LabelField("地貌阈值在「地貌贴图」Tab 的注册表中配置", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("水系统", EditorStyles.boldLabel);
+            tc.seaLevel = EditorGUILayout.Slider("水位基准", tc.seaLevel, 0, 1);
+            EditorGUILayout.LabelField("水位仅用于水面高度和河流/湖泊雕刻基准，不自动产生水", EditorStyles.miniLabel);
 
             EditorGUILayout.Space();
-            EditorGUILayout.LabelField("分布倾向", EditorStyles.boldLabel);
-            tc.waterBias = EditorGUILayout.Slider("水域倾向", tc.waterBias, -0.3f, 0.3f);
-            tc.mountainBias = EditorGUILayout.Slider("山脉倾向", tc.mountainBias, -0.3f, 0.3f);
-            tc.flatnessBias = EditorGUILayout.Slider("平坦度", tc.flatnessBias, 0, 1);
-
-            EditorGUILayout.Space();
-            EditorGUILayout.LabelField("河流与资源", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("河流与湖泊", EditorStyles.boldLabel);
             tc.riverCount = EditorGUILayout.IntSlider("河流数量", tc.riverCount, 0, 8);
             tc.riverWidth = EditorGUILayout.IntSlider("河道宽度", tc.riverWidth, 1, 3);
             tc.riverMinLengthMultiplier = EditorGUILayout.Slider("最小长度倍率", tc.riverMinLengthMultiplier, 0.5f, 3f);
             tc.riverMeanderStrength = EditorGUILayout.Slider("蜿蜒强度", tc.riverMeanderStrength, 0.3f, 0.8f);
+            tc.generateLakes = EditorGUILayout.Toggle("生成湖泊", tc.generateLakes);
             tc.startingAreaRadius = EditorGUILayout.Slider("起始区域", tc.startingAreaRadius, 3, 30);
             tc.resourceDensity = EditorGUILayout.Slider("资源密度", tc.resourceDensity, 0, 1);
 

@@ -29,9 +29,9 @@ namespace GridMap.Generation
             if (tc.terrainSmoothness > 0f)
                 rawElev = NoiseGenerator.ApplySmoothing(rawElev, ctx.Width, ctx.Height, tc.terrainSmoothness);
 
-            // 预处理 — 分布偏移
+            // 预处理 — 分布偏移（只有 flatness 和 mountain，没有 waterBias）
             rawElev = NoiseGenerator.ApplyBiases(rawElev, ctx.Width, ctx.Height,
-                tc.waterBias, tc.mountainBias, tc.flatnessBias, tc.seaLevel);
+                0f, tc.mountainBias, tc.flatnessBias, tc.seaLevel);
 
             // 湿度噪声 + 全局湿度偏移
             float[,] rawMoist = NoiseGenerator.GenerateNoiseMap(
