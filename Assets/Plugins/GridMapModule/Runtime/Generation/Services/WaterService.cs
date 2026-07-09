@@ -87,18 +87,57 @@ namespace GridMap.Generation
                     }
             }
 
-            // 填平所有残留水缝：低于海平面但不在 LakeMask 和 RiverMask 中的格子
+            // 填平残留水缝：找所有低于海平面但不在 LakeMask/RiverMask 中的格子
+            // 只填平孤立的小水洼（面积 < lakeMinSize），保留较大的连通水域
             int border = tc.effectiveBorderWidth;
-            int filledCount = 0;
+            var unmarkedWater = new HashSet<Vector2Int>();
             for (int y = border; y < ctx.Height - border; y++)
                 for (int x = border; x < ctx.Width - border; x++)
                 {
                     if (hf.HeightMap[x, y] < tc.seaLevel && !wm.LakeMask[x, y] && !wm.RiverMask[x, y])
+                        unmarkedWater.Add(new Vector2Int(x, y));
+                }
+
+            // Flood fill 找连通块，只填平小水洼
+            var fillVisited = new HashSet<Vector2Int>();
+            int filledCount = 0;
+            foreach (var cell in unmarkedWater)
+            {
+                if (fillVisited.Contains(cell)) continue;
+                // Flood fill 找连通块
+                var blob = new List<Vector2Int>();
+                var q = new Queue<Vector2Int>();
+                q.Enqueue(cell);
+                fillVisited.Add(cell);
+                while (q.Count > 0)
+                {
+                    var c = q.Dequeue();
+                    blob.Add(c);
+                    int[] dx2 = { 1, -1, 0, 0 };
+                    int[] dy2 = { 0, 0, 1, -1 };
+                    for (int d = 0; d < 4; d++)
                     {
-                        hf.HeightMap[x, y] = tc.seaLevel + 0.01f;
-                        filledCount++;
+                        int nx = c.x + dx2[d], ny = c.y + dy2[d];
+                        var n = new Vector2Int(nx, ny);
+                        if (nx < border || nx >= ctx.Width - border || ny < border || ny >= ctx.Height - border) continue;
+                        if (fillVisited.Contains(n) || !unmarkedWater.Contains(n)) continue;
+                        fillVisited.Add(n);
+                        q.Enqueue(n);
                     }
                 }
+                // 小水洼填平，大水洼保留并标记为 LakeMask
+                if (blob.Count < tc.lakeMinSize)
+                {
+                    foreach (var c in blob)
+                        hf.HeightMap[c.x, c.y] = tc.seaLevel + 0.01f;
+                    filledCount += blob.Count;
+                }
+                else
+                {
+                    foreach (var c in blob)
+                        wm.LakeMask[c.x, c.y] = true;
+                }
+            }
             if (filledCount > 0)
                 Debug.Log("[WaterService] 填平残留水缝: " + filledCount + " 格");
 
