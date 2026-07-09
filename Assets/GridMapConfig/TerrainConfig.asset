@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3a823a7e26b120f42b15186ce19d7340, type: 3}
   m_Name: TerrainConfig
   m_EditorClassIdentifier: 
-  mapSize: 4
+  mapSize: 2
   customWidth: 256
   customHeight: 256
   heightScale: 18
@@ -39,6 +39,10 @@ MonoBehaviour:
   riverWidth: 1
   riverMinLengthMultiplier: 1.2
   riverMeanderStrength: 0.55
+  generateLakes: 1
+  lakeMinSize: 30
+  lakeMaxSize: 800
+  lakeMaxCount: 6
   startingAreaRadius: 10
   startingAreaElevation: 0.5
   resourceDensity: 0.4

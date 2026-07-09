@@ -18,8 +18,12 @@ namespace GridMap.Generation
             var hf = ctx.HeightField;
             var wm = ctx.Water;
 
-            // 阶段 07：局部平整 (在河流之前)
+            // 阶段 07：局部平整 (在湖泊和河流之前)
             TerrainFlattenService.FlattenStartingArea(ctx);
+
+            // 湖泊生成：先识别洼地形成湖泊，再生成河流
+            // 管线顺序：噪声地形 → 湖泊雕刻 → 河流雕刻
+            LakeService.Generate(ctx);
 
             // 先统计当前水域占比（不含河流）
             int preWaterCount = 0;
@@ -74,6 +78,12 @@ namespace GridMap.Generation
                     }
                 }
             }
+
+            // 标记湖泊格子到 WaterMask
+            for (int y = 0; y < ctx.Height; y++)
+                for (int x = 0; x < ctx.Width; x++)
+                    if (wm.LakeMask[x, y])
+                        wm.WaterMask[x, y] = true;
 
             // 计算 WaterDistanceMap (BFS)
             ComputeWaterDistance(ctx);

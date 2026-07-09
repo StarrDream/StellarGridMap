@@ -65,6 +65,16 @@ namespace GridMap.Terrain
         [Tooltip("河道蜿蜒强度（占地图短边比例）。越大越弯曲")]
         public float riverMeanderStrength = 0.5f;
 
+        [Header("湖泊")]
+        [Tooltip("是否生成天然湖泊（洼地集水形成的湖泊）")]
+        public bool generateLakes = true;
+        [Tooltip("湖泊最小面积（格数），小于此值的洼地不会形成湖泊")]
+        [Range(5, 500)] public int lakeMinSize = 30;
+        [Tooltip("湖泊最大面积（格数），超过则缩小")]
+        [Range(50, 10000)] public int lakeMaxSize = 800;
+        [Tooltip("湖泊数量上限")]
+        [Range(0, 20)] public int lakeMaxCount = 6;
+
         [Header("起始区域")]
         [Range(3, 30)] public float startingAreaRadius = 10f;
         public float startingAreaElevation = 0.5f;
