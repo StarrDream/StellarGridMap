@@ -88,8 +88,45 @@ namespace GridMap.Generation
             }
 
             // 填平残留水缝：找所有低于海平面但不在 LakeMask/RiverMask 中的格子
-            // 只填平孤立的小水洼（面积 < lakeMinSize），保留较大的连通水域
+            // 先标记所有"紧邻 RiverMask 或 LakeMask"的低于海平面格子为河道/湖泊延伸
             int border = tc.effectiveBorderWidth;
+            
+            // 迭代扩展：把低于海平面且紧邻已标记水体的格子补标记
+            bool changed = true;
+            int iterations = 0;
+            while (changed && iterations < 20)
+            {
+                changed = false;
+                iterations++;
+                for (int y = border; y < ctx.Height - border; y++)
+                    for (int x = border; x < ctx.Width - border; x++)
+                    {
+                        if (hf.HeightMap[x, y] >= tc.seaLevel) continue;
+                        if (wm.RiverMask[x, y] || wm.LakeMask[x, y]) continue;
+                        // 检查 4 邻域是否有 RiverMask 或 LakeMask
+                        int[] dx2 = { 1, -1, 0, 0 };
+                        int[] dy2 = { 0, 0, 1, -1 };
+                        for (int d = 0; d < 4; d++)
+                        {
+                            int nx = x + dx2[d], ny = y + dy2[d];
+                            if (nx < 0 || nx >= ctx.Width || ny < 0 || ny >= ctx.Height) continue;
+                            if (wm.RiverMask[nx, ny])
+                            {
+                                wm.RiverMask[x, y] = true;
+                                changed = true;
+                                break;
+                            }
+                            if (wm.LakeMask[nx, ny])
+                            {
+                                wm.LakeMask[x, y] = true;
+                                changed = true;
+                                break;
+                            }
+                        }
+                    }
+            }
+
+            // 现在填平剩余的孤立小水洼
             var unmarkedWater = new HashSet<Vector2Int>();
             for (int y = border; y < ctx.Height - border; y++)
                 for (int x = border; x < ctx.Width - border; x++)
@@ -104,7 +141,6 @@ namespace GridMap.Generation
             foreach (var cell in unmarkedWater)
             {
                 if (fillVisited.Contains(cell)) continue;
-                // Flood fill 找连通块
                 var blob = new List<Vector2Int>();
                 var q = new Queue<Vector2Int>();
                 q.Enqueue(cell);
@@ -125,7 +161,6 @@ namespace GridMap.Generation
                         q.Enqueue(n);
                     }
                 }
-                // 小水洼填平，大水洼保留并标记为 LakeMask
                 if (blob.Count < tc.lakeMinSize)
                 {
                     foreach (var c in blob)
