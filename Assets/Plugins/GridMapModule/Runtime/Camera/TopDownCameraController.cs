@@ -201,11 +201,11 @@ namespace GridMap.CameraController
             UpdateCameraTransform();
         }
 
-        /// <summary>Set position bounds based on terrain dimensions.</summary>
-        public void SetBounds(float mapWidth, float mapHeight, float margin = 10f)
+        /// <summary>Set position bounds based on terrain dimensions. offset = border wall start.</summary>
+        public void SetBounds(float mapWidth, float mapHeight, float offset = 0f)
         {
-            minBounds = new Vector2(-margin, -margin);
-            maxBounds = new Vector2(mapWidth + margin, mapHeight + margin);
+            minBounds = new Vector2(offset, offset);
+            maxBounds = new Vector2(offset + mapWidth, offset + mapHeight);
         }
     }
 }

@@ -43,8 +43,8 @@ namespace GridMap.Generation
             TerrainConfig = terrainConfig;
             BiomeRegistry = biomeRegistry;
             WorldSeed = terrainConfig.effectiveSeed;
-            Width = terrainConfig.mapWidth;
-            Height = terrainConfig.mapHeight;
+            Width = terrainConfig.totalWidth;
+            Height = terrainConfig.totalHeight;
 
             HeightField = new HeightFieldModel(Width, Height);
             Water = new WaterModel(Width, Height);

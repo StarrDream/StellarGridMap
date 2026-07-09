@@ -14,6 +14,10 @@ namespace GridMap.Terrain
         [Tooltip("高程值乘以此系数得到世界 Y 坐标。平原用低值，山区用高值")]
         public float heightScale = 18f;
 
+        [Header("边界墙")]
+        [Tooltip("地图外围环境墙宽度。实际生成 = mapWidth + border*2，只有核心区域可建造")]
+        [Range(0, 50)] public int borderWidth = 14;
+
         [Header("噪声参数")]
         public float elevationScale = 35f;
         [Range(1, 8)] public int elevationOctaves = 5;
@@ -64,6 +68,16 @@ namespace GridMap.Terrain
 
         public int mapWidth => GetMapWidth();
         public int mapHeight => GetMapHeight();
+
+        /// <summary>核心区域宽度（不含边界墙）</summary>
+        public int coreWidth => GetMapWidth();
+        /// <summary>核心区域高度（不含边界墙）</summary>
+        public int coreHeight => GetMapHeight();
+
+        /// <summary>实际生成宽度（含边界墙）</summary>
+        public int totalWidth => coreWidth + borderWidth * 2;
+        /// <summary>实际生成高度（含边界墙）</summary>
+        public int totalHeight => coreHeight + borderWidth * 2;
 
         /// <summary>有效种子：如果 seedString 非空则用字符串哈希，否则用数字 seed</summary>
         public int effectiveSeed =>

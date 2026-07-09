@@ -104,9 +104,13 @@ namespace GridMap.Core
         private void CenterCamera()
         {
             if (cameraController == null) return;
-            float cx = terrainGenerator.Width / 2f;
-            float cz = terrainGenerator.Height / 2f;
-            cameraController.SetBounds(terrainGenerator.Width, terrainGenerator.Height);
+            // 相机限制在核心区域内，不让玩家看到边界墙
+            float coreW = terrainData.coreWidth;
+            float coreH = terrainData.coreHeight;
+            int border = terrainData.borderWidth;
+            float cx = border + coreW / 2f;
+            float cz = border + coreH / 2f;
+            cameraController.SetBounds(coreW + border, coreH + border, border);
             cameraController.FocusOn(new Vector3(cx, 0, cz));
         }
     }

@@ -1100,10 +1100,24 @@ namespace GridMap.Module.Editor
             gen.Generate();
             mesh.GenerateMesh(gen.Grid, gen.Width, gen.Height, config.terrainConfig.seed);
             var camCtrl = Camera.main?.GetComponent<TopDownCameraController>();
-            if (camCtrl != null) { camCtrl.SetBounds(gen.Width, gen.Height); camCtrl.FocusOn(new Vector3(gen.Width / 2f, 0, gen.Height / 2f)); }
+            if (camCtrl != null)
+            {
+                int border = config.terrainConfig.borderWidth;
+                int coreW = config.terrainConfig.coreWidth;
+                camCtrl.SetBounds(coreW, coreW, border);
+                camCtrl.FocusOn(new Vector3(border + coreW / 2f, 0, border + coreW / 2f));
+            }
             var rs = FindObjectOfType<ResourceScatterer>();
-            if (rs != null) { rs.startingAreaCenter = new Vector2Int(gen.Width / 2, gen.Height / 2); rs.startingAreaRadius = config.terrainConfig.startingAreaRadius; rs.SetSeed(config.terrainConfig.seed); rs.globalDensity = config.terrainConfig.resourceDensity; rs.Scatter(); }
-            statusMsg = $"✅ 地形已生成: {gen.Width}×{gen.Height}, 河流 {gen.Rivers?.Count ?? 0}, 资源 {rs?.ResourceCount ?? 0}";
+            if (rs != null)
+            {
+                int border = config.terrainConfig.borderWidth;
+                rs.startingAreaCenter = new Vector2Int(border + config.terrainConfig.coreWidth / 2, border + config.terrainConfig.coreHeight / 2);
+                rs.startingAreaRadius = config.terrainConfig.startingAreaRadius;
+                rs.SetSeed(config.terrainConfig.seed);
+                rs.globalDensity = config.terrainConfig.resourceDensity;
+                rs.Scatter();
+            }
+            statusMsg = $"✅ 地形已生成: {gen.Width}x{gen.Height} (核心{config.terrainConfig.coreWidth}+边界{config.terrainConfig.borderWidth*2}), 河流 {gen.Rivers?.Count ?? 0}, 资源 {rs?.ResourceCount ?? 0}";
         }
 
         private void ClearTerrainPreview()

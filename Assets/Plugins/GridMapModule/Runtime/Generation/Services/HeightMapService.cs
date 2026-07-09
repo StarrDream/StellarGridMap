@@ -40,9 +40,10 @@ namespace GridMap.Generation
                 tc.moisturePersistence, tc.moistureLacunarity,
                 ctx.GetStageSeed("Moisture"), Vector2.zero);
 
-            // 写入 HeightMap + 衰减 + 中心平坦权重
+            // 写入 HeightMap + 衰减 + 中心平坦权重 + 边界墙
             int cx = ctx.Width / 2, cy = ctx.Height / 2;
-            float centerRadius = Mathf.Min(ctx.Width, ctx.Height) * 0.45f;
+            float centerRadius = Mathf.Min(ctx.TerrainConfig.coreWidth, ctx.TerrainConfig.coreHeight) * 0.80f;
+            int border = ctx.TerrainConfig.borderWidth;
             for (int y = 0; y < ctx.Height; y++)
             {
                 for (int x = 0; x < ctx.Width; x++)
@@ -53,20 +54,40 @@ namespace GridMap.Generation
                         elevation = ApplyFalloff(x, y, elevation, ctx.Width, ctx.Height,
                             tc.falloffStrength, tc.falloffStart);
 
-                    // 中心平坦权重：距中心越近，地形越平
-                    float distToCenter = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
-                    float centerWeight = Mathf.Clamp01(1f - distToCenter / centerRadius);
-                    centerWeight = centerWeight * centerWeight * (3f - 2f * centerWeight); // smoothstep
-                    // 中心拉向 flatnessTarget，中心区域几乎完全平坦
-                    float flatTarget = tc.seaLevel + 0.15f;
-                    elevation = Mathf.Lerp(elevation, flatTarget, centerWeight * 0.92f);
+                    // 判断是否在边界墙区域
+                    bool inBorder = x < border || x >= ctx.Width - border || y < border || y >= ctx.Height - border;
 
-                    // 边缘提升：距中心越远，高度越高（形成山峦环绕）
-                    float edgeWeight = 1f - centerWeight;
-                    if (tc.mountainBias > 0.05f)
+                    if (inBorder && border > 0)
                     {
-                        float edgeBoost = edgeWeight * edgeWeight * tc.mountainBias;
-                        elevation += edgeBoost * 0.6f;
+                        // 边界墙：高耸山脉，越高越好
+                        // 距边界越近越高
+                        float distToEdge = Mathf.Min(x, y, ctx.Width - 1 - x, ctx.Height - 1 - y);
+                        float wallWeight = 1f - Mathf.Clamp01(distToEdge / border);
+                        wallWeight = wallWeight * wallWeight;
+                        elevation = Mathf.Lerp(elevation, 0.95f, wallWeight * 0.9f + 0.1f);
+                    }
+                    else
+                    {
+                        // 核心区域：中心平坦 + 边缘山峦
+                        float distToCenter = Mathf.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy));
+                        float centerWeight = Mathf.Clamp01(1f - distToCenter / centerRadius);
+                        centerWeight = centerWeight * centerWeight * (3f - 2f * centerWeight);
+
+                        float flatTarget = tc.seaLevel + 0.15f;
+                        // 中心区域几乎完全平坦
+                        elevation = Mathf.Lerp(elevation, flatTarget, centerWeight * 0.98f);
+
+                        // 边缘提升：三次方让中心不受影响
+                        float edgeWeight = 1f - centerWeight;
+                        if (tc.mountainBias > 0.05f)
+                        {
+                            float edgeBoost = edgeWeight * edgeWeight * edgeWeight * tc.mountainBias;
+                            elevation += edgeBoost * 0.8f;
+                        }
+
+                        // 核心区域内限制最大高度，防止噪声产生过高山峰
+                        float coreMaxHeight = flatTarget + 0.15f;
+                        elevation = Mathf.Min(elevation, coreMaxHeight + (1f - coreMaxHeight) * (1f - centerWeight) * (1f - centerWeight));
                     }
 
                     hf.HeightMap[x, y] = Mathf.Clamp01(elevation);
