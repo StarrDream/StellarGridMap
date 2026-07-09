@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3a823a7e26b120f42b15186ce19d7340, type: 3}
   m_Name: TerrainConfig
   m_EditorClassIdentifier: 
-  mapSize: 2
+  mapSize: 1
   customWidth: 256
   customHeight: 256
   heightScale: 18
