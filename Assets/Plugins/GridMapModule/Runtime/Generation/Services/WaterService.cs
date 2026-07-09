@@ -87,94 +87,21 @@ namespace GridMap.Generation
                     }
             }
 
-            // 填平残留水缝：找所有低于海平面但不在 LakeMask/RiverMask 中的格子
-            // 先标记所有"紧邻 RiverMask 或 LakeMask"的低于海平面格子为河道/湖泊延伸
+            // 核心区域内：只有 LakeMask 和 RiverMask 标记的格子允许是水
+            // 所有其他低于 seaLevel 的格子一律填平 — 噪声凹陷不自动成为水
             int border = tc.effectiveBorderWidth;
-            
-            // 迭代扩展：把低于海平面且紧邻已标记水体的格子补标记
-            bool changed = true;
-            int iterations = 0;
-            while (changed && iterations < 20)
-            {
-                changed = false;
-                iterations++;
-                for (int y = border; y < ctx.Height - border; y++)
-                    for (int x = border; x < ctx.Width - border; x++)
-                    {
-                        if (hf.HeightMap[x, y] >= tc.seaLevel) continue;
-                        if (wm.RiverMask[x, y] || wm.LakeMask[x, y]) continue;
-                        // 检查 4 邻域是否有 RiverMask 或 LakeMask
-                        int[] dx2 = { 1, -1, 0, 0 };
-                        int[] dy2 = { 0, 0, 1, -1 };
-                        for (int d = 0; d < 4; d++)
-                        {
-                            int nx = x + dx2[d], ny = y + dy2[d];
-                            if (nx < 0 || nx >= ctx.Width || ny < 0 || ny >= ctx.Height) continue;
-                            if (wm.RiverMask[nx, ny])
-                            {
-                                wm.RiverMask[x, y] = true;
-                                changed = true;
-                                break;
-                            }
-                            if (wm.LakeMask[nx, ny])
-                            {
-                                wm.LakeMask[x, y] = true;
-                                changed = true;
-                                break;
-                            }
-                        }
-                    }
-            }
-
-            // 现在填平剩余的孤立小水洼
-            var unmarkedWater = new HashSet<Vector2Int>();
+            int filledCount = 0;
             for (int y = border; y < ctx.Height - border; y++)
                 for (int x = border; x < ctx.Width - border; x++)
                 {
                     if (hf.HeightMap[x, y] < tc.seaLevel && !wm.LakeMask[x, y] && !wm.RiverMask[x, y])
-                        unmarkedWater.Add(new Vector2Int(x, y));
-                }
-
-            // Flood fill 找连通块，只填平小水洼
-            var fillVisited = new HashSet<Vector2Int>();
-            int filledCount = 0;
-            foreach (var cell in unmarkedWater)
-            {
-                if (fillVisited.Contains(cell)) continue;
-                var blob = new List<Vector2Int>();
-                var q = new Queue<Vector2Int>();
-                q.Enqueue(cell);
-                fillVisited.Add(cell);
-                while (q.Count > 0)
-                {
-                    var c = q.Dequeue();
-                    blob.Add(c);
-                    int[] dx2 = { 1, -1, 0, 0 };
-                    int[] dy2 = { 0, 0, 1, -1 };
-                    for (int d = 0; d < 4; d++)
                     {
-                        int nx = c.x + dx2[d], ny = c.y + dy2[d];
-                        var n = new Vector2Int(nx, ny);
-                        if (nx < border || nx >= ctx.Width - border || ny < border || ny >= ctx.Height - border) continue;
-                        if (fillVisited.Contains(n) || !unmarkedWater.Contains(n)) continue;
-                        fillVisited.Add(n);
-                        q.Enqueue(n);
+                        hf.HeightMap[x, y] = tc.seaLevel + 0.02f;
+                        filledCount++;
                     }
                 }
-                if (blob.Count < tc.lakeMinSize)
-                {
-                    foreach (var c in blob)
-                        hf.HeightMap[c.x, c.y] = tc.seaLevel + 0.01f;
-                    filledCount += blob.Count;
-                }
-                else
-                {
-                    foreach (var c in blob)
-                        wm.LakeMask[c.x, c.y] = true;
-                }
-            }
             if (filledCount > 0)
-                Debug.Log("[WaterService] 填平残留水缝: " + filledCount + " 格");
+                Debug.Log("[WaterService] 填平噪声凹陷: " + filledCount + " 格");
 
             // 生成 WaterMask：高程低于 seaLevel 的格子 = 水
             for (int y = 0; y < ctx.Height; y++)
