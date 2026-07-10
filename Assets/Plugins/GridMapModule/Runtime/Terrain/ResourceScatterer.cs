@@ -35,7 +35,8 @@ namespace GridMap.Terrain
         }
 
         private List<ResourceInstance> instances = new List<ResourceInstance>();
-        private List<GameObject> prefabInstances = new List<GameObject>();
+        // 所有资源现在使用 GPU instancing，不再有 prefab GameObjects
+        // prefabInstances 字段已移除
         private Transform resourceParent;
         private System.Random rng;
 
@@ -43,7 +44,7 @@ namespace GridMap.Terrain
         private Mesh treeMesh, stoneMesh;
         private Material treeMat, stoneMat;
 
-        public int ResourceCount => instances.Count + prefabInstances.Count;
+        public int ResourceCount => instances.Count;
 
         // 缓存的渲染分组（只在 Scatter() 时重建，不在 Update() 中每帧重建）
         private struct RenderGroup
@@ -185,16 +186,23 @@ namespace GridMap.Terrain
                     float heightScale = Mathf.Lerp(res.minHeight, res.maxHeight, (float)rng.NextDouble());
                     float randomRot = (float)rng.NextDouble() * 360f;
 
-                    // If custom prefab, use GameObject
+                    // If custom prefab, use GPU instancing instead of Instantiate
                     if (res.prefab != null)
                     {
-                        var go = Instantiate(res.prefab, worldPos, Quaternion.Euler(0, randomRot, 0), resourceParent);
-                        go.name = res.displayName;
-                        go.transform.localScale = Vector3.one * heightScale;
-                        var holder = go.AddComponent<ResourceHolder>();
-                        holder.typeId = res.typeId;
-                        holder.resourceSO = res;
-                        prefabInstances.Add(go);
+                        var mf = res.prefab.GetComponent<MeshFilter>();
+                        var mr = res.prefab.GetComponent<MeshRenderer>();
+                        if (mf != null && mf.sharedMesh != null && mr != null && mr.sharedMaterial != null)
+                        {
+                            // GPU instanced rendering for prefab resources
+                            var matrix = Matrix4x4.TRS(worldPos, Quaternion.Euler(0, randomRot, 0), Vector3.one * heightScale);
+                            instances.Add(new ResourceInstance
+                            {
+                                matrix = matrix,
+                                color = res.primaryColor,
+                                mesh = mf.sharedMesh,
+                                material = mr.sharedMaterial
+                            });
+                        }
                     }
                     else if (mesh != null)
                     {
@@ -315,11 +323,19 @@ namespace GridMap.Terrain
         public void Clear()
         {
             instances.Clear();
-            foreach (var go in prefabInstances)
+            // 清理旧的 prefab GameObjects（向后兼容旧场景）
+            if (resourceParent != null)
             {
-                if (go != null) { if (Application.isPlaying) Destroy(go); else DestroyImmediate(go); }
+                for (int i = resourceParent.childCount - 1; i >= 0; i--)
+                {
+                    var child = resourceParent.GetChild(i);
+                    if (child != null)
+                    {
+                        if (Application.isPlaying) Destroy(child.gameObject);
+                        else DestroyImmediate(child.gameObject);
+                    }
+                }
             }
-            prefabInstances.Clear();
             cachedGroups.Clear();
             groupsDirty = true;
         }
@@ -327,9 +343,4 @@ namespace GridMap.Terrain
         public void SetSeed(int newSeed) { seed = newSeed; }
     }
 
-    public class ResourceHolder : MonoBehaviour
-    {
-        public int typeId;
-        public ResourceNodeSO resourceSO;
-    }
 }

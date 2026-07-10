@@ -32,10 +32,36 @@ namespace GridMap.Core
         private void Start()
         {
             EnsureWiring();
+            CleanupScene();
             GenerateTerrain();
             ScatterResources();
             InitializeSystems();
             CenterCamera();
+        }
+
+        /// <summary>清理场景中残留的旧 GameObject（编辑模式预览残留）</summary>
+        private void CleanupScene()
+        {
+            // 清理旧的 Resources 父对象
+            if (resourceScatterer != null)
+            {
+                for (int i = resourceScatterer.transform.childCount - 1; i >= 0; i--)
+                {
+                    var child = resourceScatterer.transform.GetChild(i);
+                    if (child != null) Destroy(child.gameObject);
+                }
+            }
+
+            // 清理旧的建筑
+            if (buildingSystem != null)
+            {
+                var buildingsGO = GameObject.Find("Buildings");
+                if (buildingsGO != null) Destroy(buildingsGO);
+            }
+
+            // 强制 GC 清理编辑模式残留
+            System.GC.Collect();
+            Resources.UnloadUnusedAssets();
         }
 
         /// <summary>运行时确保所有引用正确接线</summary>
