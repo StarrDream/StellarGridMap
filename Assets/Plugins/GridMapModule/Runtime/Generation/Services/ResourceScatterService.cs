@@ -85,6 +85,7 @@ namespace GridMap.Generation
 
             float globalDensity = ctx.TerrainConfig.resourceDensity;
             var visited = new HashSet<Vector2Int>();
+            var zones = ctx.Zones;
 
             foreach (var resConfig in ctx.ResourceConfigs)
             {
@@ -100,7 +101,13 @@ namespace GridMap.Generation
                         if (visited.Contains(new Vector2Int(x, y))) continue;
 
                         float cellDensity = resConfig.density * globalDensity;
+                        // 密度修正：坡度大减少
                         cellDensity *= (1f - hf.SlopeMap[x, y] * 0.5f);
+                        // 区域适宜性加成：农业适宜区树木密度偏低，工业区矿物密度偏高
+                        if (resConfig.typeId == 1) // 树木
+                            cellDensity *= (0.5f + zones.AgricultureSuitability[x, y] * 0.5f);
+                        else if (resConfig.typeId == 2) // 石头
+                            cellDensity *= (0.5f + zones.IndustrialSuitability[x, y] * 0.5f);
 
                         if ((float)rng.NextDouble() < cellDensity)
                         {

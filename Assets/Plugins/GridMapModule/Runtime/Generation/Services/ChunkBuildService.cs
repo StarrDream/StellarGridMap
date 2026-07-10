@@ -45,6 +45,21 @@ namespace GridMap.Generation
                 chunkModel.ResourceIndex[cx, cy].Add(node);
             }
 
+            // 构建建筑适宜性索引（按 Chunk 分组，记录适宜性 > 0.5 的格子）
+            var bm = ctx.Buildings;
+            if (bm != null)
+            {
+                for (int y = 0; y < ctx.Height; y++)
+                    for (int x = 0; x < ctx.Width; x++)
+                    {
+                        if (bm.BuildingSuitability[x, y] > 0.5f)
+                        {
+                            var (cx, cy) = chunkModel.WorldToChunk(x, y);
+                            chunkModel.BuildingIndex[cx, cy].Add(new Vector2Int(x, y));
+                        }
+                    }
+            }
+
             ctx.Chunks = chunkModel;
 
             // 边界高度裂缝检查 — 文档 §7.16

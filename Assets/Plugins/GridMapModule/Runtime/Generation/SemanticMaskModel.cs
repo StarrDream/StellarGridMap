@@ -22,6 +22,9 @@ namespace GridMap.Generation
         /// <summary>导航候选 (可通行区域)</summary>
         public readonly bool[,] NavigationCandidateMask;
 
+        /// <summary>起始区域掩码 (出生点安全区)</summary>
+        public readonly bool[,] StartAreaMask;
+
         public SemanticMaskModel(int width, int height)
         {
             Width = width;
@@ -30,6 +33,7 @@ namespace GridMap.Generation
             BlockedMask = new bool[width, height];
             FlattenCostMap = new float[width, height];
             NavigationCandidateMask = new bool[width, height];
+            StartAreaMask = new bool[width, height];
         }
     }
 }

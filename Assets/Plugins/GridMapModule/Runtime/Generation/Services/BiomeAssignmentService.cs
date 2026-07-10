@@ -5,9 +5,8 @@ namespace GridMap.Generation
 {
     /// <summary>
     /// 阶段 10：Biome / 地表类型分配 — 文档 §7.10
-    /// 根据 HeightMap + MoistureMap + WaterMask 分配 BiomeMap。
-    /// 关键：只有 WaterMask 标记的格子才分配水域地貌，
-    /// 地形噪声凹陷不算水 — 水只能由水系统管线产生。
+    /// 基于 HeightMap + MoistureMap + WaterDistanceMap + SlopeMap 分配 BiomeMap。
+    /// WaterMask 强制覆盖为水体 Biome。
     /// </summary>
     public static class BiomeAssignmentService
     {
@@ -25,9 +24,13 @@ namespace GridMap.Generation
                     float elevation = hf.HeightMap[x, y];
                     float moisture = hf.MoistureMap[x, y];
 
-                    // 河流附近湿度加成
+                    // 河流附近湿度加成 + 陡坡排水惩罚
                     if (wm.WaterDistanceMap[x, y] < 4)
                         moisture = Mathf.Clamp01(moisture + 0.15f * (1f - wm.WaterDistanceMap[x, y] / 4f));
+                    // 陡坡降低有效湿度（排水快，实际湿度低）
+                    float slope = hf.SlopeMap[x, y];
+                    if (slope > 0.3f)
+                        moisture = Mathf.Lerp(moisture, moisture * 0.5f, (slope - 0.3f) * 2f);
 
                     int biomeId;
                     if (wm.WaterMask[x, y])

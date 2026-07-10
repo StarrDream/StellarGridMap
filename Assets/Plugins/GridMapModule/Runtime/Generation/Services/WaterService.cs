@@ -204,6 +204,7 @@ namespace GridMap.Generation
                         float targetH = tc.startingAreaElevation;
                         hf.HeightMap[x, y] = Mathf.Lerp(hf.HeightMap[x, y], targetH, t);
                         wm.WaterMask[x, y] = false;
+                        ctx.Masks.StartAreaMask[x, y] = true;
                     }
                 }
 

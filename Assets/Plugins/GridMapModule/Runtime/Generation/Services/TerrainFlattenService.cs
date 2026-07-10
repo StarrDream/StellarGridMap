@@ -45,6 +45,8 @@ namespace GridMap.Generation
                         t = t * t * (3f - 2f * t);
                         hf.HeightMap[x, y] = Mathf.Lerp(hf.HeightMap[x, y], targetElev, t);
                         hf.MoistureMap[x, y] = Mathf.Lerp(hf.MoistureMap[x, y], 0.3f, t);
+                        // 输出 StartAreaMask
+                        ctx.Masks.StartAreaMask[x, y] = true;
                     }
                 }
             }

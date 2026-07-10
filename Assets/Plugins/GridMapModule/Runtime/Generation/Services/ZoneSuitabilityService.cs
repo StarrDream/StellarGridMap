@@ -40,8 +40,9 @@ namespace GridMap.Generation
                     zones.ResidentialSuitability[x, y] = Mathf.Clamp01(residential);
 
                     // ─── 农业适宜性 ───
-                    // 平坦 + 近水 + 湿度高 + 非岩石/雪地
-                    float agriculture = (1f - slope * 2f) * moisture;
+                    // 平坦 + 近水 + 湿度高 + 土壤肥力 + 非岩石/雪地
+                    float fertility = ctx.Resources.Fertility[x, y];
+                    float agriculture = (1f - slope * 2f) * moisture * (0.5f + fertility * 0.5f);
                     if (waterDist <= 8) agriculture *= 1f;
                     else if (waterDist <= 20) agriculture *= 0.7f;
                     else agriculture *= 0.3f;

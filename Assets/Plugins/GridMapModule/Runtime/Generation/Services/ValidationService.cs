@@ -81,6 +81,42 @@ namespace GridMap.Generation
             float agriRatio = agriCells * 100f / report.TotalCells;
             if (agriRatio < 5f)
                 report.Warnings.Add($"农业适宜区仅 {agriRatio:F1}%，可能不足");
+
+            // ═══ 质量评分 ═══
+            CalculateQualityScore(ctx);
+        }
+
+        /// <summary>计算生成质量评分 [0,100]</summary>
+        private static void CalculateQualityScore(WorldGenerationContext ctx)
+        {
+            var report = ctx.Report;
+            float score = 100f;
+
+            // 可建造面积扣分
+            if (report.BuildableRatio < 25f) score -= 20f;
+            else if (report.BuildableRatio < 40f) score -= 10f;
+
+            // 水域过少扣分
+            if (report.WaterRatio < 3f) score -= 15f;
+
+            // 资源不足扣分
+            if (ctx.Resources.Nodes.Count < 20) score -= 15f;
+
+            // 错误严重扣分
+            score -= report.Errors.Count * 25f;
+            score -= report.Warnings.Count * 5f;
+
+            // 起始区水域检查
+            int cx = ctx.Width / 2, cy = ctx.Height / 2;
+            if (ctx.Water.WaterMask[cx, cy]) score -= 30f;
+
+            // 河流断点检查
+            if (ctx.HeightField.Rivers.Count == 0 && ctx.TerrainConfig.riverCount > 0)
+                score -= 20f;
+
+            score = Mathf.Clamp(score, 0f, 100f);
+            report.QualityScore = score;
+            report.QualityGrade = score >= 80 ? "A" : score >= 60 ? "B" : score >= 40 ? "C" : score >= 20 ? "D" : "F";
         }
 
         /// <summary>导出 Debug 纹理集 — 文档 §7.16</summary>

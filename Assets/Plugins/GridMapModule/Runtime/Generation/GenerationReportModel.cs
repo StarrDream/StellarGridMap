@@ -32,6 +32,10 @@ namespace GridMap.Generation
         public readonly List<string> Warnings = new();
         public readonly List<string> Errors = new();
 
+        // 质量评分 [0,100]
+        public float QualityScore;
+        public string QualityGrade;
+
         public bool HasErrors => Errors.Count > 0;
         public bool HasWarnings => Warnings.Count > 0;
 
@@ -45,6 +49,10 @@ namespace GridMap.Generation
             sb.AppendLine($"Buildable: {BuildableCells} ({BuildableRatio:F1}%)");
             sb.AppendLine($"Blocked: {BlockedCells}");
             sb.AppendLine($"River cells: {RiverCells}");
+            if (QualityScore > 0)
+            {
+                sb.AppendLine($"Quality Score: {QualityScore:F1}/100 ({QualityGrade})");
+            }
             if (Warnings.Count > 0)
             {
                 sb.AppendLine($"Warnings ({Warnings.Count}):");
