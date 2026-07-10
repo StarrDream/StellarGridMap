@@ -3,8 +3,7 @@ using UnityEngine;
 
 namespace GridMap.Terrain
 {
-[RequireComponent(typeof(MeshRenderer))]
-    public class TerrainMeshGenerator : MonoBehaviour
+public class TerrainMeshGenerator : MonoBehaviour
     {
         [Header("Height")]
         public float heightScale = 18f;
@@ -28,7 +27,6 @@ namespace GridMap.Terrain
         [SerializeField] private BiomeRegistrySO biomeRegistry;
 
         // ─── 内部状态 ───
-        private MeshRenderer meshRenderer;
         private GameObject waterPlane;
         private Texture2D terrainTexture;
         private Dictionary<int, Texture2D> biomeTextures;
@@ -52,7 +50,7 @@ namespace GridMap.Terrain
 
         public const float CellSize = 1f;
 
-        void Awake() { if (meshRenderer == null) meshRenderer = GetComponent<MeshRenderer>(); }
+        void Awake() { }
 
         void Update()
         {
@@ -83,7 +81,6 @@ namespace GridMap.Terrain
         public void GenerateMesh(TerrainCell[,] grid, int width, int height, int seed)
         {
             if (grid == null) return;
-            if (meshRenderer == null) meshRenderer = GetComponent<MeshRenderer>();
             cachedGrid = grid;
             cachedWidth = width;
             cachedHeight = height;
