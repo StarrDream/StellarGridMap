@@ -109,6 +109,42 @@ namespace GridMap.Terrain
         }
 
         // ─── 生成管线 ───
+        ///
+        /// 管线顺序（各阶段职责严格分离）：
+        ///
+        /// ═══ 地形 ═══
+        /// 01-02 WorldGenerationContext      上下文 + 模型分配
+        /// 03    HeightMapService.Generate    地形噪声 → HeightMap + MoistureMap + SlopeMap
+        ///                                  （不产生水、不分配地貌）
+        ///
+        /// ═══ 水系统 ═══
+        /// 05    WaterService.Generate       水源系统（分两个子管线）：
+        ///        ├─ 陆地为主模式：
+        ///        │    TerrainFlattenService  → 起始区平整
+        ///        │    LakeService             → 湖泊雕刻（LakeMask）
+        ///        │    RiverGenerator          → 河流雕刻（RiverMask 扩展）
+        ///        │    填平噪声凹陷            → 非 Lake/River 的低于海平面格子填平
+        ///        │    WaterMask = LakeMask | RiverMask
+        ///        └─ 水域为主模式：
+        ///             噪声排序 → 前 landRatio% 为陆地 → 后为水域 → 起始区强制陆地
+        ///             可选河流
+        ///        BFS WaterDistanceMap
+        ///
+        /// ═══ 分析 ═══
+        /// 06    BuildableAnalysisService     BuildableMask + BlockedMask + FlattenCostMap
+        /// 10    BiomeAssignmentService       BiomeMap（湿度+高度驱动，WaterMask 强制）
+        ///
+        /// ═══ 经营 ═══
+        /// 09    ZoneSuitabilityService       住宅/农业/工业适宜性
+        /// 11    ResourceScatterService       资源密度 + 节点数据
+        /// 13    BuildingRuleService          建筑适宜性 + 放置校验
+        ///
+        /// ═══ 运行时 ═══
+        /// 15    ChunkBuildService            Chunk 数据 + 边界检查
+        /// 16    ValidationService            验证报告 + DebugTexture
+        /// ─── 输出 ───
+        ///       TerrainCell 网格（兼容层）
+        ///
 
         public void Generate()
         {
@@ -118,48 +154,52 @@ namespace GridMap.Terrain
                 return;
             }
 
-            // 阶段 01-02：创建上下文
+            // ═══ 阶段 01-02：创建上下文 ═══
             _ctx = new WorldGenerationContext(terrainData, biomeRegistry,
                 resourceConfigs, buildingConfigs);
             cachedWidth = _ctx.Width;
             cachedHeight = _ctx.Height;
 
-            // 阶段 03：基础高度场生成 (含噪声+平滑+偏移+衰减)
-            // 阶段 04：高度预处理 (含 SlopeMap 计算)
+            // ═══ 阶段 03：地形噪声 — 只生成高度和湿度，不产生水 ═══
             HeightMapService.Generate(_ctx);
+            // 输出: HeightMap, MoistureMap, SlopeMap
 
-            // 阶段 05：水源系统生成 (含平整+河流雕刻+WaterMask+WaterDistanceMap)
+            // ═══ 阶段 05：水系统 — 湖泊/河流/水域分割 ═══
             WaterService.Generate(_ctx);
+            // 输出: WaterMask, RiverMask, LakeMask, WaterDistanceMap
 
-            // 阶段 06：坡度与可建造性分析 (BuildableMask + BlockedMask)
+            // ═══ 阶段 06：可建造性分析 ═══
             BuildableAnalysisService.Generate(_ctx);
+            // 输出: BuildableMask, BlockedMask, FlattenCostMap
 
-            // 阶段 10：Biome 分配 (含河流附近湿度加成)
+            // ═══ 阶段 10：地貌分配 ═══
             BiomeAssignmentService.Generate(_ctx);
+            // 输出: BiomeMap（湿度+高度驱动，WaterMask 强制水域/非水域）
 
-            // ─── Milestone 2 ───
-
-            // 阶段 09：经营区域适宜性分析
+            // ═══ 阶段 09：经营区域适宜性 ═══
             ZoneSuitabilityService.Generate(_ctx);
+            // 输出: 住宅/农业/工业/仓储适宜性
 
-            // 阶段 11：资源生产链分布
+            // ═══ 阶段 11：资源分布 ═══
             ResourceScatterService.Generate(_ctx);
+            // 输出: 资源密度图 + 资源节点数据
 
-            // 阶段 13：建筑放置规则数据生成
+            // ═══ 阶段 13：建筑规则 ═══
             BuildingRuleService.Generate(_ctx);
+            // 输出: 建筑适宜性 + 放置校验规则
 
-            // 阶段 15：Chunk 数据构建 (文档 §7.15)
+            // ═══ 阶段 15：Chunk 构建 ═══
             ChunkBuildService.Generate(_ctx);
+            // 输出: ChunkData + 边界检查
 
-            // 阶段 16：验证报告
+            // ═══ 阶段 16：验证报告 ═══
             ValidationService.Validate(_ctx);
+            // 输出: GenerationReport + DebugTexture
 
-            // 构建 TerrainCell 网格 (兼容现有系统)
+            // ═══ 构建 TerrainCell 网格（兼容层）═══
             grid = new TerrainCell[cachedWidth, cachedHeight];
             for (int y = 0; y < cachedHeight; y++)
-            {
                 for (int x = 0; x < cachedWidth; x++)
-                {
                     grid[x, y] = new TerrainCell
                     {
                         x = x, y = y,
@@ -167,11 +207,9 @@ namespace GridMap.Terrain
                         moisture = _ctx.HeightField.MoistureMap[x, y],
                         biomeId = _ctx.HeightField.BiomeMap[x, y]
                     };
-                }
-            }
 
-            Debug.Log($"[TerrainGenerator] Generated {cachedWidth}x{cachedHeight} | " +
-                      $"Water:{_ctx.Report.WaterRatio:F1}% Buildable:{_ctx.Report.BuildableRatio:F1}% " +
+            Debug.Log($"[TerrainGenerator] {cachedWidth}x{cachedHeight} | " +
+                      $"Water:{_ctx.Report.WaterRatio:F1}% Build:{_ctx.Report.BuildableRatio:F1}% " +
                       $"Rivers:{_ctx.HeightField.Rivers.Count} Resources:{_ctx.Resources.Nodes.Count}");
         }
 
