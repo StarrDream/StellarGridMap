@@ -5,20 +5,28 @@ using GridMap.Terrain;
 namespace GridMap.Generation
 {
     /// <summary>
-    /// 阶段 11：资源生产链分布 — 文档 §7.11
-    /// 根据 Biome + 坡度 + 水距 + 配置生成资源密度图和资源节点。
+    /// 阶段 11：资源分布 — 文档 §7.11
+    /// 拆分为两步：密度图生成（ZoneSuitability 之前）+ 节点散布（ZoneSuitability 之后）。
     /// </summary>
     public static class ResourceScatterService
     {
         public static void Generate(WorldGenerationContext ctx)
         {
+            GenerateDensityMaps(ctx);
+            ScatterNodes(ctx);
+        }
+
+        /// <summary>
+        /// 阶段 11a：资源密度图生成。
+        /// 在 ZoneSuitability 之前运行，生成森林密度、土壤肥力、矿物权重。
+        /// ZoneSuitabilityService 读取这些密度图进行经营区域选址。
+        /// </summary>
+        public static void GenerateDensityMaps(WorldGenerationContext ctx)
+        {
             var hf = ctx.HeightField;
             var wm = ctx.Water;
-            var masks = ctx.Masks;
             var res = ctx.Resources;
-            var rng = new System.Random(ctx.GetStageSeed("Resource"));
 
-            // ─── 生成基础密度图 ───
             for (int y = 0; y < ctx.Height; y++)
             {
                 for (int x = 0; x < ctx.Width; x++)
@@ -27,26 +35,28 @@ namespace GridMap.Generation
                     float slope = hf.SlopeMap[x, y];
                     bool isWater = wm.WaterMask[x, y];
 
-                    // 森林密度：森林+密林地貌 + 低坡度 + 非水域
                     string biomeName = ctx.BiomeRegistry?.GetName(biomeId) ?? "";
+
+                    // 森林密度
                     float forest = 0f;
                     if (biomeName == "森林") forest = 0.7f;
                     else if (biomeName == "密林") forest = 0.9f;
+                    else if (biomeName == "雨林") forest = 0.95f;
                     else if (biomeName == "草地") forest = 0.2f;
                     forest *= (1f - slope * 2f) * (isWater ? 0f : 1f);
                     res.ForestDensity[x, y] = Mathf.Clamp01(forest);
 
-                    // 土壤肥力：近水 + 低坡度 + 草地/森林
+                    // 土壤肥力
                     float fertility = 0f;
                     if (!isWater)
                     {
-                        fertility = moistureFactor(wm.WaterDistanceMap[x, y]) * (1f - slope * 2f);
+                        fertility = MoistureFactor(wm.WaterDistanceMap[x, y]) * (1f - slope * 2f);
                         if (biomeName == "草地") fertility *= 1.2f;
                         else if (biomeName == "沙地" || biomeName == "岩石") fertility *= 0.2f;
                     }
                     res.Fertility[x, y] = Mathf.Clamp01(fertility);
 
-                    // 矿物权重：岩石/山区 + 高坡度
+                    // 矿物权重
                     float ore = 0f;
                     if (biomeName == "岩石") ore = 0.8f;
                     else if (biomeName == "雪地") ore = 0.3f;
@@ -60,8 +70,19 @@ namespace GridMap.Generation
                         res.OreWeight[x, y] * 0.3f);
                 }
             }
+        }
 
-            // ─── 生成资源节点 ───
+        /// <summary>
+        /// 阶段 11b：资源节点散布。
+        /// 在 ZoneSuitability 之后运行，根据密度图和配置在选定区域放置资源节点。
+        /// </summary>
+        public static void ScatterNodes(WorldGenerationContext ctx)
+        {
+            var hf = ctx.HeightField;
+            var masks = ctx.Masks;
+            var res = ctx.Resources;
+            var rng = new System.Random(ctx.GetStageSeed("Resource"));
+
             float globalDensity = ctx.TerrainConfig.resourceDensity;
             var visited = new HashSet<Vector2Int>();
 
@@ -79,12 +100,10 @@ namespace GridMap.Generation
                         if (visited.Contains(new Vector2Int(x, y))) continue;
 
                         float cellDensity = resConfig.density * globalDensity;
-                        // 密度修正：坡度大减少
                         cellDensity *= (1f - hf.SlopeMap[x, y] * 0.5f);
 
                         if ((float)rng.NextDouble() < cellDensity)
                         {
-                            // 聚类检查：避免太密
                             bool tooClose = false;
                             foreach (var v in visited)
                             {
@@ -100,7 +119,7 @@ namespace GridMap.Generation
                                 DisplayName = resConfig.displayName,
                                 Position = new Vector2Int(x, y),
                                 Amount = 50 + rng.Next(50),
-                                Renewable = resConfig.proceduralMeshType == 0, // 树木可再生
+                                Renewable = resConfig.proceduralMeshType == 0,
                             };
                             res.Nodes.Add(node);
                         }
@@ -109,7 +128,7 @@ namespace GridMap.Generation
             }
         }
 
-        private static float moistureFactor(int waterDist)
+        private static float MoistureFactor(int waterDist)
         {
             if (waterDist <= 5) return 1f;
             if (waterDist <= 15) return 0.7f;

@@ -162,7 +162,7 @@ namespace GridMap.Terrain
 
             // ═══ 阶段 03：地形噪声 — 只生成高度和湿度，不产生水 ═══
             HeightMapService.Generate(_ctx);
-            // 输出: HeightMap, MoistureMap, SlopeMap
+            // 输出: HeightMap, MoistureMap (不含 SlopeMap — SlopeMap 移到 BuildableAnalysis)
 
             // ═══ 阶段 05：水系统 — 湖泊/河流/水域分割 ═══
             WaterService.Generate(_ctx);
@@ -170,19 +170,23 @@ namespace GridMap.Terrain
 
             // ═══ 阶段 06：可建造性分析 ═══
             BuildableAnalysisService.Generate(_ctx);
-            // 输出: BuildableMask, BlockedMask, FlattenCostMap
+            // 输出: SlopeMap (基于最终高度计算) + BuildableMask, BlockedMask, FlattenCostMap
 
             // ═══ 阶段 10：地貌分配 ═══
             BiomeAssignmentService.Generate(_ctx);
             // 输出: BiomeMap（湿度+高度驱动，WaterMask 强制水域/非水域）
 
-            // ═══ 阶段 09：经营区域适宜性 ═══
+            // ═══ 阶段 11a：资源密度图（在区域适宜性之前，供选址读取）═══
+            ResourceScatterService.GenerateDensityMaps(_ctx);
+            // 输出: ResourceDensityMap, ForestDensity, Fertility, OreWeight
+
+            // ═══ 阶段 09：经营区域适宜性（可读取资源密度图）═══
             ZoneSuitabilityService.Generate(_ctx);
             // 输出: 住宅/农业/工业/仓储适宜性
 
-            // ═══ 阶段 11：资源分布 ═══
-            ResourceScatterService.Generate(_ctx);
-            // 输出: 资源密度图 + 资源节点数据
+            // ═══ 阶段 11b：资源节点散布（在区域适宜性之后）═══
+            ResourceScatterService.ScatterNodes(_ctx);
+            // 输出: 资源节点数据列表
 
             // ═══ 阶段 13：建筑规则 ═══
             BuildingRuleService.Generate(_ctx);

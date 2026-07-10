@@ -94,10 +94,8 @@ namespace GridMap.Generation
                 }
             }
 
-            // 阶段 04：计算 SlopeMap
-            ComputeSlopeMap(ctx);
-
             ctx.Report.SeaLevel = tc.seaLevel;
+            // SlopeMap 不再在此计算，移到 BuildableAnalysisService
         }
 
         /// <summary>计算坡度图 — 文档 §7.6</summary>

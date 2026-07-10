@@ -44,7 +44,26 @@ namespace GridMap.Generation
             var wm = ctx.Water;
 
             TerrainFlattenService.FlattenStartingArea(ctx);
+
+            // 填平噪声凹陷：在水系统雕刻之前，先把地形清理干净
+            // 此时 LakeMask 和 RiverMask 都为空，所有低于 seaLevel 的格子都是噪声凹陷
+            int filledCount = 0;
+            for (int y = 0; y < ctx.Height; y++)
+                for (int x = 0; x < ctx.Width; x++)
+                {
+                    if (hf.HeightMap[x, y] < tc.seaLevel)
+                    {
+                        hf.HeightMap[x, y] = tc.seaLevel + 0.02f;
+                        filledCount++;
+                    }
+                }
+            if (filledCount > 0)
+                Debug.Log("[WaterService] 清理噪声凹陷: " + filledCount + " 格");
+
+            // 湖泊雕刻：在干净的地形上主动生成湖泊
             LakeService.Generate(ctx);
+
+            // 河流雕刻：在湖泊之后生成河流
 
             // 统计水域占比
             int preWaterCount = 0;
@@ -72,7 +91,7 @@ namespace GridMap.Generation
                 hf.Rivers = new List<List<Vector2Int>>();
             }
 
-            HeightMapService.ComputeSlopeMap(ctx);
+            // SlopeMap 由 BuildableAnalysisService 统一计算（在所有水系统雕刻完成后）
 
             // 标记 RiverMask
             foreach (var river in hf.Rivers)
@@ -97,20 +116,6 @@ namespace GridMap.Generation
                         if (dist <= channelRadius && hf.HeightMap[nx, ny] < tc.seaLevel)
                             wm.RiverMask[nx, ny] = true;
                     }
-
-            // 填平所有非湖泊/非河流的低于海平面格子
-            int filledCount = 0;
-            for (int y = 0; y < ctx.Height; y++)
-                for (int x = 0; x < ctx.Width; x++)
-                {
-                    if (hf.HeightMap[x, y] < tc.seaLevel && !wm.LakeMask[x, y] && !wm.RiverMask[x, y])
-                    {
-                        hf.HeightMap[x, y] = tc.seaLevel + 0.02f;
-                        filledCount++;
-                    }
-                }
-            if (filledCount > 0)
-                Debug.Log("[WaterService] 填平噪声凹陷: " + filledCount + " 格");
 
             // WaterMask = LakeMask | RiverMask
             for (int y = 0; y < ctx.Height; y++)
@@ -224,7 +229,7 @@ namespace GridMap.Generation
                 hf.Rivers = new List<List<Vector2Int>>();
             }
 
-            HeightMapService.ComputeSlopeMap(ctx);
+            // SlopeMap 由 BuildableAnalysisService 统一计算（在所有水系统雕刻完成后）
 
             float waterRatio = (ctx.Width * ctx.Height - actualLand) * 100f / (ctx.Width * ctx.Height);
             Debug.Log("[WaterService] 水域为主模式: 陆地=" + actualLand + "格 (" + (100f - waterRatio).ToString("F1") + "%) 水=" + waterRatio.ToString("F1") + "%");
