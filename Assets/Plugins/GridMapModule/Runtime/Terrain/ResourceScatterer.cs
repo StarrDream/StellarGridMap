@@ -154,12 +154,28 @@ namespace GridMap.Terrain
             float effectiveDensity = res.density * globalDensity;
             var recentPositions = new List<Vector2Int>();
 
-            // 使用 typeId 决定 mesh/material (默认: typeId 1=树木, 2=石头)
-            // 无预制体时用程序化 mesh。有 prefab 的资源直接实例化预制体。
-            // 程序化 mesh 类型由 ResourceNodeSO.proceduralMeshType 决定
+            // 确定使用的 mesh 和 material
             Mesh mesh = treeMesh;
             Material mat = treeMat;
             if (res.proceduralMeshType == 1) { mesh = stoneMesh; mat = stoneMat; }
+
+            // 如果有 prefab，从 prefab 提取 mesh+material，克隆材质并开启 instancing
+            if (res.prefab != null)
+            {
+                var mf = res.prefab.GetComponent<MeshFilter>();
+                var mr = res.prefab.GetComponent<MeshRenderer>();
+                if (mf != null && mf.sharedMesh != null && mr != null && mr.sharedMaterial != null)
+                {
+                    mesh = mf.sharedMesh;
+                    // 克隆材质，开启 GPU instancing（prefab 材质可能没开）
+                    mat = new Material(mr.sharedMaterial);
+                    mat.enableInstancing = true;
+                }
+            }
+
+            if (mesh == null || mat == null) return;
+            // 确保 instancing 开启
+            if (!mat.enableInstancing) mat.enableInstancing = true;
 
             for (int y = 0; y < h; y++)
             {
@@ -186,27 +202,9 @@ namespace GridMap.Terrain
                     float heightScale = Mathf.Lerp(res.minHeight, res.maxHeight, (float)rng.NextDouble());
                     float randomRot = (float)rng.NextDouble() * 360f;
 
-                    // If custom prefab, use GPU instancing instead of Instantiate
-                    if (res.prefab != null)
+                    // GPU instanced rendering (mesh+mat determined above)
+                    if (mesh != null)
                     {
-                        var mf = res.prefab.GetComponent<MeshFilter>();
-                        var mr = res.prefab.GetComponent<MeshRenderer>();
-                        if (mf != null && mf.sharedMesh != null && mr != null && mr.sharedMaterial != null)
-                        {
-                            // GPU instanced rendering for prefab resources
-                            var matrix = Matrix4x4.TRS(worldPos, Quaternion.Euler(0, randomRot, 0), Vector3.one * heightScale);
-                            instances.Add(new ResourceInstance
-                            {
-                                matrix = matrix,
-                                color = res.primaryColor,
-                                mesh = mf.sharedMesh,
-                                material = mr.sharedMaterial
-                            });
-                        }
-                    }
-                    else if (mesh != null)
-                    {
-                        // Use instanced rendering
                         var matrix = Matrix4x4.TRS(worldPos, Quaternion.Euler(0, randomRot, 0), Vector3.one * heightScale);
                         instances.Add(new ResourceInstance
                         {
