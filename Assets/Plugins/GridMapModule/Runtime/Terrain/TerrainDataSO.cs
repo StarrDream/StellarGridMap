@@ -101,7 +101,9 @@ namespace GridMap.Terrain
 
         // ════════ 起始区域 ════════
         [Header("起始区域")]
-        [Range(3, 30)] public float startingAreaRadius = 10f;
+        [Range(3, 100)] public float startingAreaRadius = 10f;
+        [Tooltip("水域为主模式下起始区域半径倍率（x地图尺寸）")]
+        [Range(0.1f, 0.5f)] public float waterStartAreaRatio = 0.30f;
         public float startingAreaElevation = 0.5f;
 
         // ════════ 种子 ════════
@@ -154,11 +156,13 @@ namespace GridMap.Terrain
                     generateLakes = true; lakeCount = 4; lakeMinRadius = 0.02f; lakeMaxRadius = 0.06f; lakeIrregularity = 0.4f;
                     break;
                 case TerrainPreset.WaterWorld:
-                    // 水域为主：大部分是水，零星岛屿
+                    // 水域为主：大部分是水，起始区域大（30%地图）方便发展
                     heightScale = 18f; flatness = 0.3f; mountainStrength = 0.1f; smoothness = 0.3f;
                     moisture = 0.6f; seaLevel = 0.30f;
                     useBorderWall = false;
                     waterMode = WaterMode.水域为主; landRatio = 0.2f;
+                    waterStartAreaRatio = 0.30f;
+                    startingAreaRadius = Mathf.RoundToInt(coreWidth * Mathf.Sqrt(waterStartAreaRatio / Mathf.PI));
                     riverCount = 0; riverWidth = 1; riverMinLength = 1f; riverMeander = 0.5f;
                     generateLakes = false; lakeCount = 0; lakeMinRadius = 0.04f; lakeMaxRadius = 0.12f; lakeIrregularity = 0.6f;
                     break;
@@ -167,6 +171,8 @@ namespace GridMap.Terrain
                     moisture = 0.5f; seaLevel = 0.30f;
                     useBorderWall = false;
                     waterMode = WaterMode.水域为主; landRatio = 0.35f;
+                    waterStartAreaRatio = 0.25f;
+                    startingAreaRadius = Mathf.RoundToInt(coreWidth * Mathf.Sqrt(waterStartAreaRatio / Mathf.PI));
                     riverCount = 0; riverWidth = 1; riverMinLength = 1f; riverMeander = 0.5f;
                     generateLakes = false; lakeCount = 0; lakeMinRadius = 0.03f; lakeMaxRadius = 0.08f; lakeIrregularity = 0.5f;
                     break;
