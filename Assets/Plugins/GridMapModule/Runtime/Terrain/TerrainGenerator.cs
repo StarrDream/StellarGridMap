@@ -110,40 +110,80 @@ namespace GridMap.Terrain
 
         // ─── 生成管线 ───
         ///
-        /// 管线顺序（各阶段职责严格分离）：
-        ///
         /// ═══ 地形 ═══
-        /// 01-02 WorldGenerationContext      上下文 + 模型分配
-        /// 03    HeightMapService.Generate    地形噪声 → HeightMap + MoistureMap + SlopeMap
-        ///                                  （不产生水、不分配地貌）
+        /// 01-02 WorldGenerationContext      上下文 + 模型分配 + Seed 分配
+        ///                                   StartPosition + StartAreaMask
+        /// 03    HeightMapService            地形噪声
+        ///                                   → HeightMap
+        ///                                   → MoistureMap
+        ///                                   职责：只管高度和湿度，不产生水，不输出最终坡度
         ///
         /// ═══ 水系统 ═══
-        /// 05    WaterService.Generate       水源系统（分两个子管线）：
-        ///        ├─ 陆地为主模式：
-        ///        │    TerrainFlattenService  → 起始区平整
-        ///        │    LakeService             → 湖泊雕刻（LakeMask）
-        ///        │    RiverGenerator          → 河流雕刻（RiverMask 扩展）
-        ///        │    填平噪声凹陷            → 非 Lake/River 的低于海平面格子填平
+        /// 05    WaterService                两个子管线：
+        ///        ├─ 陆地为主：
+        ///        │    StartAreaMask 起始区保护 / 软平整（不规则形状）
+        ///        │    填平噪声凹陷 / Sink Resolve（先清理地形）
+        ///        │    LakeService 湖泊雕刻
+        ///        │    → LakeMask
+        ///        │    RiverGenerator 河流雕刻 / 扩展
+        ///        │    → RiverMask
         ///        │    WaterMask = LakeMask | RiverMask
-        ///        └─ 水域为主模式：
-        ///             噪声排序 → 前 landRatio% 为陆地 → 后为水域 → 起始区强制陆地
-        ///             可选河流
-        ///        BFS WaterDistanceMap
+        ///        │
+        ///        └─ 水域为主：
+        ///             噪声排序
+        ///             → 陆地 / 水域分割
+        ///             → StartAreaMask 强制陆地
+        ///             → 可选河流
+        ///        BFS / Distance Transform
+        ///        → WaterDistanceMap
         ///
         /// ═══ 分析 ═══
-        /// 06    BuildableAnalysisService     BuildableMask + BlockedMask + FlattenCostMap
-        /// 10    BiomeAssignmentService       BiomeMap（湿度+高度驱动，WaterMask 强制）
+        /// 06    BuildableAnalysisService    基于最终 HeightMap + WaterMask
+        ///                                   → SlopeMap
+        ///                                   → BuildableMask
+        ///                                   → BlockedMask
+        ///                                   → FlattenCostMap 可选
+        /// 10    BiomeAssignmentService      基于 HeightMap + MoistureMap + WaterDistanceMap + SlopeMap
+        ///                                   → BiomeMap
+        ///                                   WaterMask 强制覆盖为水体 Biome
         ///
         /// ═══ 经营 ═══
-        /// 09    ZoneSuitabilityService       住宅/农业/工业适宜性
-        /// 11    ResourceScatterService       资源密度 + 节点数据
-        /// 13    BuildingRuleService          建筑适宜性 + 放置校验
+        /// 11a   ResourceScatterService.GenerateDensityMaps
+        ///                                   基于 BiomeMap + BuildableMask + WaterDistanceMap
+        ///                                   → ResourceDensityMap
+        ///                                   → ForestDensityMap
+        ///                                   → OrePotentialMap
+        ///                                   → FertilityMap
+        /// 09    ZoneSuitabilityService      基于 BuildableMask + WaterDistanceMap + BiomeMap + ResourceDensityMap
+        ///                                   → ResidentialSuitabilityMap
+        ///                                   → AgricultureSuitabilityMap
+        ///                                   → IndustrialSuitabilityMap
+        ///                                   → StorageSuitabilityMap
+        /// 11b   ResourceScatterService.ScatterNodes
+        ///                                   基于 ResourceDensityMap + ZoneSuitabilityMap + BlockedMask
+        ///                                   → ResourceNodeData
+        /// 13    BuildingRuleService         基于 BuildableMask + ZoneSuitabilityMap + WaterDistanceMap + BlockedMask
+        ///                                   → BuildingSuitabilityMap
+        ///                                   → PlacementRuleTable
+        ///                                   → CanPlace 校验能力
         ///
         /// ═══ 运行时 ═══
-        /// 15    ChunkBuildService            Chunk 数据 + 边界检查
-        /// 16    ValidationService            验证报告 + DebugTexture
-        /// ─── 输出 ───
-        ///       TerrainCell 网格（兼容层）
+        /// 15    ChunkBuildService           → TerrainCell Grid
+        ///                                   → ChunkData
+        ///                                   → Chunk 边界检查
+        ///                                   → ResourceNode 索引
+        ///                                   → BuildingSuitability 索引
+        /// 16    ValidationService           → ValidationReport
+        ///                                   → DebugTextureSet
+        ///                                   → 质量评分
+        ///
+        /// ═══ 输出 ═══
+        ///       TerrainCell Grid
+        ///       ChunkData
+        ///       ResourceNodeData
+        ///       BuildingRuleData
+        ///       ValidationReport
+        ///       DebugTextureSet
         ///
 
         public void Generate()
@@ -154,53 +194,53 @@ namespace GridMap.Terrain
                 return;
             }
 
-            // ═══ 阶段 01-02：创建上下文 ═══
+            // ═══ 阶段 01-02：创建上下文 + Seed 分配 ═══
             _ctx = new WorldGenerationContext(terrainData, biomeRegistry,
                 resourceConfigs, buildingConfigs);
             cachedWidth = _ctx.Width;
             cachedHeight = _ctx.Height;
 
-            // ═══ 阶段 03：地形噪声 — 只生成高度和湿度，不产生水 ═══
+            // ═══ 阶段 03：地形噪声 ═══
             HeightMapService.Generate(_ctx);
-            // 输出: HeightMap, MoistureMap (不含 SlopeMap — SlopeMap 移到 BuildableAnalysis)
+            // → HeightMap, MoistureMap (不产生水，不输出 SlopeMap)
 
-            // ═══ 阶段 05：水系统 — 湖泊/河流/水域分割 ═══
+            // ═══ 阶段 05：水系统 ═══
             WaterService.Generate(_ctx);
-            // 输出: WaterMask, RiverMask, LakeMask, WaterDistanceMap
+            // → WaterMask, RiverMask, LakeMask, WaterDistanceMap
 
             // ═══ 阶段 06：可建造性分析 ═══
             BuildableAnalysisService.Generate(_ctx);
-            // 输出: SlopeMap (基于最终高度计算) + BuildableMask, BlockedMask, FlattenCostMap
+            // → SlopeMap (基于最终 HeightMap) + BuildableMask, BlockedMask, FlattenCostMap
 
             // ═══ 阶段 10：地貌分配 ═══
             BiomeAssignmentService.Generate(_ctx);
-            // 输出: BiomeMap（湿度+高度驱动，WaterMask 强制水域/非水域）
+            // → BiomeMap (WaterMask 强制覆盖为水体 Biome)
 
-            // ═══ 阶段 11a：资源密度图（在区域适宜性之前，供选址读取）═══
+            // ═══ 阶段 11a：资源密度图 ═══
             ResourceScatterService.GenerateDensityMaps(_ctx);
-            // 输出: ResourceDensityMap, ForestDensity, Fertility, OreWeight
+            // → ResourceDensityMap, ForestDensity, OrePotential, Fertility
 
-            // ═══ 阶段 09：经营区域适宜性（可读取资源密度图）═══
+            // ═══ 阶段 09：经营区域适宜性 ═══
             ZoneSuitabilityService.Generate(_ctx);
-            // 输出: 住宅/农业/工业/仓储适宜性
+            // → Residential/Aggriculture/Industrial/Storage SuitabilityMap
 
-            // ═══ 阶段 11b：资源节点散布（在区域适宜性之后）═══
+            // ═══ 阶段 11b：资源节点散布 ═══
             ResourceScatterService.ScatterNodes(_ctx);
-            // 输出: 资源节点数据列表
+            // → ResourceNodeData
 
             // ═══ 阶段 13：建筑规则 ═══
             BuildingRuleService.Generate(_ctx);
-            // 输出: 建筑适宜性 + 放置校验规则
+            // → BuildingSuitabilityMap + PlacementRuleTable + CanPlace
 
             // ═══ 阶段 15：Chunk 构建 ═══
             ChunkBuildService.Generate(_ctx);
-            // 输出: ChunkData + 边界检查
+            // → ChunkData + 边界检查 + 资源索引 + 建筑索引
 
             // ═══ 阶段 16：验证报告 ═══
             ValidationService.Validate(_ctx);
-            // 输出: GenerationReport + DebugTexture
+            // → ValidationReport + DebugTextureSet + 质量评分
 
-            // ═══ 构建 TerrainCell 网格（兼容层）═══
+            // ═══ 输出：TerrainCell Grid ═══
             grid = new TerrainCell[cachedWidth, cachedHeight];
             for (int y = 0; y < cachedHeight; y++)
                 for (int x = 0; x < cachedWidth; x++)
