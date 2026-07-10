@@ -321,7 +321,7 @@ namespace GridMap.Terrain
         public void Clear()
         {
             instances.Clear();
-            // 清理旧的 prefab GameObjects（向后兼容旧场景）
+            // 清理旧的资源 GameObject
             if (resourceParent != null)
             {
                 for (int i = resourceParent.childCount - 1; i >= 0; i--)
@@ -332,6 +332,18 @@ namespace GridMap.Terrain
                         if (Application.isPlaying) Destroy(child.gameObject);
                         else DestroyImmediate(child.gameObject);
                     }
+                }
+                // 重置引用，让 Scatter() 重新创建
+                resourceParent = null;
+            }
+            // 也清理 ResourceScatterer 直接子对象（CleanupScene 残留）
+            for (int i = transform.childCount - 1; i >= 0; i--)
+            {
+                var child = transform.GetChild(i);
+                if (child != null && child.name == "Resources")
+                {
+                    if (Application.isPlaying) Destroy(child.gameObject);
+                    else DestroyImmediate(child.gameObject);
                 }
             }
             cachedGroups.Clear();
