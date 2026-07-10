@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace GridMap.Terrain
 {
-    [RequireComponent(typeof(MeshRenderer))]
+[RequireComponent(typeof(MeshRenderer))]
     public class TerrainMeshGenerator : MonoBehaviour
     {
         [Header("Height")]
@@ -15,8 +15,8 @@ namespace GridMap.Terrain
         public Color shallowWaterColor = new Color(0.20f, 0.40f, 0.65f, 0.70f);
 
         [Header("Chunk")]
-        [Tooltip("每个区块的格子边长。0=单一大网格（兼容旧版）")]
-        [Range(0, 64)] public int chunkSize = 16;
+        [Tooltip("每个区块的格子边长")]
+        [Range(4, 64)] public int chunkSize = 16;
 
         [Header("Grid")]
         public GridDisplayMode gridDisplayMode = GridDisplayMode.Off;
@@ -104,16 +104,8 @@ namespace GridMap.Terrain
             // 清理旧 chunk
             ClearChunks();
 
-            if (chunkSize > 0 && width > chunkSize * 2)
-            {
-                // 分块生成
-                GenerateChunkMeshes();
-            }
-            else
-            {
-                // 单一网格（小地图兼容）
-                GenerateSingleMesh();
-            }
+            // 始终分块生成，不再有单一网格模式
+            GenerateChunkMeshes();
 
             CreateWaterPlane(width, height);
             BuildGridOverlay();
@@ -214,26 +206,6 @@ namespace GridMap.Terrain
         }
 
         // ════════ 单一网格（兼容小地图）════════
-
-        private void GenerateSingleMesh()
-        {
-            var go = new GameObject("Chunk_0_0");
-            go.transform.SetParent(transform, false);
-            var mf = go.AddComponent<MeshFilter>();
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = sharedTerrainMat;
-            var mc = go.AddComponent<MeshCollider>();
-
-            var mesh = BuildChunkMesh(0, 0, cachedWidth, cachedHeight);
-            mf.sharedMesh = mesh;
-            mc.sharedMesh = mesh;
-
-            chunks.Add(new ChunkMesh
-            {
-                go = go, mf = mf, mr = mr, mc = mc,
-                startX = 0, startZ = 0, cellsX = cachedWidth, cellsZ = cachedHeight
-            });
-        }
 
         // ════════ 重建 ════════
 
@@ -435,6 +407,5 @@ namespace GridMap.Terrain
         // ════════ 兼容属性 ════════
 
         public int ChunkCount => chunks.Count;
-        public bool UseChunks => chunks.Count > 1;
     }
 }

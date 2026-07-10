@@ -15,13 +15,13 @@ MonoBehaviour:
   mapSize: 1
   customWidth: 256
   customHeight: 256
-  terrainType: 1
-  heightScale: 18
-  flatness: 0.2
-  mountainStrength: 0.25
-  smoothness: 0.55
-  moisture: 0.5
-  useBorderWall: 1
+  terrainType: 2
+  heightScale: 4
+  flatness: 0.95
+  mountainStrength: 0
+  smoothness: 0.9
+  moisture: 0.4
+  useBorderWall: 0
   borderWidth: 14
   elevationScale: 28
   elevationOctaves: 3
@@ -36,16 +36,16 @@ MonoBehaviour:
   moistureLacunarity: 2
   waterMode: 0
   landRatio: 0.2
-  seaLevel: 0.18
-  riverCount: 2
+  seaLevel: 0.2
+  riverCount: 1
   riverWidth: 1
-  riverMinLength: 1.2
-  riverMeander: 0.55
+  riverMinLength: 1
+  riverMeander: 0.45
   generateLakes: 1
-  lakeCount: 6
-  lakeMinRadius: 0.03
-  lakeMaxRadius: 0.08
-  lakeIrregularity: 0.5
+  lakeCount: 4
+  lakeMinRadius: 0.02
+  lakeMaxRadius: 0.06
+  lakeIrregularity: 0.4
   startingAreaRadius: 30
   waterStartAreaRatio: 0.3
   startingAreaElevation: 0.5
