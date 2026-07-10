@@ -79,8 +79,7 @@ namespace GridMap.Terrain
         {
             if (mainCamera == null || terrainMesh == null) return null;
             Ray ray = mainCamera.ScreenPointToRay(Input.mousePosition);
-            var collider = terrainMesh.GetComponent<MeshCollider>();
-            if (collider != null && collider.Raycast(ray, out RaycastHit hit, 500f))
+            if (terrainMesh.Raycast(ray, out RaycastHit hit, 500f))
             {
                 return terrainMesh.WorldToGrid(hit.point);
             }

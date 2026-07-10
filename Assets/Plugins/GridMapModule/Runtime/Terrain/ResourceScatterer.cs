@@ -45,61 +45,76 @@ namespace GridMap.Terrain
 
         public int ResourceCount => instances.Count + prefabInstances.Count;
 
+        // 缓存的渲染分组（只在 Scatter() 时重建，不在 Update() 中每帧重建）
+        private struct RenderGroup
+        {
+            public Mesh mesh;
+            public Material material;
+            public Matrix4x4[] matrices;
+            public Vector4[] colors;
+        }
+        private List<RenderGroup> cachedGroups = new();
+        private bool groupsDirty = true;
+
         void Update()
         {
-            // Draw all instanced resources each frame
             if (instances.Count == 0) return;
 
-            // Group by mesh+material for batching
-            var groups = new Dictionary<int, List<Matrix4x4>>();
-            var colors = new Dictionary<int, List<Vector4>>();
+            // 只在脏标记时重建分组
+            if (groupsDirty)
+            {
+                RebuildRenderGroups();
+                groupsDirty = false;
+            }
 
+            // 每帧直接用缓存的分组绘制
+            foreach (var group in cachedGroups)
+            {
+                if (group.mesh == null || group.material == null) continue;
+                var block = new MaterialPropertyBlock();
+                for (int i = 0; i < group.matrices.Length; i += 1023)
+                {
+                    int count = Mathf.Min(1023, group.matrices.Length - i);
+                    var batch = new Matrix4x4[count];
+                    var colorBatch = new Vector4[count];
+                    System.Array.Copy(group.matrices, i, batch, 0, count);
+                    System.Array.Copy(group.colors, i, colorBatch, 0, count);
+                    block.SetVectorArray("_BaseColor", colorBatch);
+                    Graphics.DrawMeshInstanced(group.mesh, 0, group.material, batch, count, block,
+                        UnityEngine.Rendering.ShadowCastingMode.On, true, 0);
+                }
+            }
+        }
+
+        private void RebuildRenderGroups()
+        {
+            cachedGroups.Clear();
+            var groupMap = new Dictionary<int, List<ResourceInstance>>();
             foreach (var inst in instances)
             {
                 int key = inst.mesh.GetInstanceID();
-                if (!groups.ContainsKey(key))
-                {
-                    groups[key] = new List<Matrix4x4>(1000);
-                    colors[key] = new List<Vector4>(1000);
-                }
-                groups[key].Add(inst.matrix);
-                colors[key].Add(inst.color);
+                if (!groupMap.ContainsKey(key))
+                    groupMap[key] = new List<ResourceInstance>();
+                groupMap[key].Add(inst);
             }
-
-            foreach (var kvp in groups)
+            foreach (var kvp in groupMap)
             {
-                var mats = kvp.Value;
-                var cols = colors[kvp.Key];
-                // Find the mesh and material from first instance with this mesh
-                Mesh mesh = null;
-                Material mat = null;
-                foreach (var inst in instances)
+                if (kvp.Value.Count == 0) continue;
+                var first = kvp.Value[0];
+                var matrices = new Matrix4x4[kvp.Value.Count];
+                var colors = new Vector4[kvp.Value.Count];
+                for (int i = 0; i < kvp.Value.Count; i++)
                 {
-                    if (inst.mesh.GetInstanceID() == kvp.Key)
-                    {
-                        mesh = inst.mesh;
-                        mat = inst.material;
-                        break;
-                    }
+                    matrices[i] = kvp.Value[i].matrix;
+                    colors[i] = kvp.Value[i].color;
                 }
-                if (mesh == null || mat == null) continue;
-
-                // Use MaterialPropertyBlock for per-instance color
-                var block = new MaterialPropertyBlock();
-                for (int i = 0; i < mats.Count; i += 1023)
+                cachedGroups.Add(new RenderGroup
                 {
-                    int count = Mathf.Min(1023, mats.Count - i);
-                    var batch = new Matrix4x4[count];
-                    var colorBatch = new Vector4[count];
-                    for (int j = 0; j < count; j++)
-                    {
-                        batch[j] = mats[i + j];
-                        colorBatch[j] = cols[i + j];
-                    }
-                    block.SetVectorArray("_BaseColor", colorBatch);
-                    Graphics.DrawMeshInstanced(mesh, 0, mat, batch, count, block,
-                        UnityEngine.Rendering.ShadowCastingMode.On, true, 0);
-                }
+                    mesh = first.mesh,
+                    material = first.material,
+                    matrices = matrices,
+                    colors = colors
+                });
             }
         }
 
@@ -128,6 +143,7 @@ namespace GridMap.Terrain
             ScatterResourceInstanced(ironResource, w, h, saCenter);
 
             Debug.Log("[ResourceScatterer] Scattered " + ResourceCount + " resources (instanced).");
+            groupsDirty = true;
         }
 
         private void ScatterResourceInstanced(ResourceNodeSO res, int w, int h, Vector2Int saCenter)
@@ -304,6 +320,8 @@ namespace GridMap.Terrain
                 if (go != null) { if (Application.isPlaying) Destroy(go); else DestroyImmediate(go); }
             }
             prefabInstances.Clear();
+            cachedGroups.Clear();
+            groupsDirty = true;
         }
 
         public void SetSeed(int newSeed) { seed = newSeed; }

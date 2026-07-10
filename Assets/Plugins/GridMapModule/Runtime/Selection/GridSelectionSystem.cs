@@ -293,8 +293,7 @@ namespace GridMap.Selection
         private Vector2Int? RaycastGrid()
         {
             Ray ray = mainCamera.ScreenPointToRay(Input.mousePosition);
-            var collider = terrainMesh.GetComponent<MeshCollider>();
-            if (collider != null && collider.Raycast(ray, out RaycastHit hit, 500f))
+            if (terrainMesh.Raycast(ray, out RaycastHit hit, 500f))
                 return terrainMesh.WorldToGrid(hit.point);
             return null;
         }

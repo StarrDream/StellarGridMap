@@ -93,12 +93,8 @@ namespace GridMap.Building
         private Vector2Int? RaycastGridFromMouse()
         {
             Ray ray = mainCamera.ScreenPointToRay(Input.mousePosition);
-            if (terrainMesh != null)
-            {
-                var collider = terrainMesh.GetComponent<MeshCollider>();
-                if (collider != null && collider.Raycast(ray, out RaycastHit hit, 500f))
-                    return terrainMesh.WorldToGrid(hit.point);
-            }
+            if (terrainMesh != null && terrainMesh.Raycast(ray, out RaycastHit hit, 500f))
+                return terrainMesh.WorldToGrid(hit.point);
             float planeY = 0f;
             float t = (planeY - ray.origin.y) / ray.direction.y;
             if (t > 0 && t < 500f)
@@ -224,7 +220,7 @@ namespace GridMap.Building
             FlattenTerrainForBuilding(origin, currentSize, platformHeight);
 
             // ─── 3. 重建地形网格 ───
-            terrainMesh.RebuildMesh();
+            terrainMesh.RebuildChunksAround(origin.x, origin.y, 1);
 
             // ─── 4. 放置建筑 ───
             Vector3 center = terrainMesh.GridToWorldCenter(origin.x, origin.y);
@@ -325,7 +321,7 @@ namespace GridMap.Building
                     }
                 }
             }
-            terrainMesh.RebuildMesh();
+            terrainMesh.RebuildChunksAround(origin.x, origin.y, 1);
         }
 
         private System.Collections.IEnumerator DropAnimation(GameObject go, float targetY)

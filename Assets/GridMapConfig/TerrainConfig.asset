@@ -12,16 +12,16 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3a823a7e26b120f42b15186ce19d7340, type: 3}
   m_Name: TerrainConfig
   m_EditorClassIdentifier: 
-  mapSize: 2
+  mapSize: 1
   customWidth: 256
   customHeight: 256
-  terrainType: 3
+  terrainType: 1
   heightScale: 18
-  flatness: 0.3
-  mountainStrength: 0.1
-  smoothness: 0.3
-  moisture: 0.6
-  useBorderWall: 0
+  flatness: 0.2
+  mountainStrength: 0.25
+  smoothness: 0.55
+  moisture: 0.5
+  useBorderWall: 1
   borderWidth: 14
   elevationScale: 28
   elevationOctaves: 3
@@ -34,20 +34,21 @@ MonoBehaviour:
   moistureOctaves: 3
   moisturePersistence: 0.5
   moistureLacunarity: 2
-  waterMode: 1
+  waterMode: 0
   landRatio: 0.2
-  seaLevel: 0.3
-  riverCount: 0
+  seaLevel: 0.18
+  riverCount: 2
   riverWidth: 1
-  riverMinLength: 1
-  riverMeander: 0.5
-  generateLakes: 0
-  lakeCount: 0
-  lakeMinRadius: 0.04
-  lakeMaxRadius: 0.12
-  lakeIrregularity: 0.6
-  startingAreaRadius: 10
+  riverMinLength: 1.2
+  riverMeander: 0.55
+  generateLakes: 1
+  lakeCount: 6
+  lakeMinRadius: 0.03
+  lakeMaxRadius: 0.08
+  lakeIrregularity: 0.5
+  startingAreaRadius: 30
+  waterStartAreaRatio: 0.3
   startingAreaElevation: 0.5
   seedString: "\u4F4D"
-  seed: 1337
+  seed: 0
   resourceDensity: 0.4
