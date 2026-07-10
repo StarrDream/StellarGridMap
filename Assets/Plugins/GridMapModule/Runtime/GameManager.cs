@@ -95,6 +95,28 @@ namespace GridMap.Core
                 terrainMesh.seaLevel = terrainData.seaLevel;
                 terrainMesh.heightScale = terrainData.heightScale;
             }
+
+            // 接线 ResourceScatterer
+            if (resourceScatterer != null)
+            {
+                var rsType = typeof(ResourceScatterer);
+                var tgField = rsType.GetField("terrainGenerator", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (tgField != null && tgField.GetValue(resourceScatterer) == null)
+                    tgField.SetValue(resourceScatterer, terrainGenerator);
+
+                var tmField = rsType.GetField("terrainMesh", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (tmField != null && tmField.GetValue(resourceScatterer) == null)
+                    tmField.SetValue(resourceScatterer, terrainMesh);
+
+                // 接线资源配置
+                if (config != null && config.resources != null && config.resources.Length > 0)
+                {
+                    var trField = rsType.GetField("treeResource", BindingFlags.NonPublic | BindingFlags.Instance);
+                    var srField = rsType.GetField("stoneResource", BindingFlags.NonPublic | BindingFlags.Instance);
+                    trField?.SetValue(resourceScatterer, System.Array.Find(config.resources, r => r.typeId == 1));
+                    srField?.SetValue(resourceScatterer, System.Array.Find(config.resources, r => r.typeId == 2));
+                }
+            }
         }
 
         private void GenerateTerrain()

@@ -49,6 +49,6 @@ MonoBehaviour:
   startingAreaRadius: 30
   waterStartAreaRatio: 0.3
   startingAreaElevation: 0.5
-  seedString: "\u4F4D"
+  seedString: 1322131
   seed: 0
   resourceDensity: 0.4

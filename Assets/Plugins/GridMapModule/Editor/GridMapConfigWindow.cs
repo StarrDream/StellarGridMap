@@ -1149,32 +1149,32 @@ namespace GridMap.Module.Editor
             var rs = FindObjectOfType<ResourceScatterer>();
             var bs = FindObjectOfType<GridBuildingSystem>();
 
+            // 清理地形（chunk 子对象）
             if (mesh != null) mesh.Clear();
+
+            // 清理资源
             if (rs != null)
             {
                 rs.Clear();
-                // 清理所有残留的 Resources 父对象
+                // 确保所有 Resources 子对象都被清理
                 for (int i = rs.transform.childCount - 1; i >= 0; i--)
                 {
                     var child = rs.transform.GetChild(i);
                     if (child.name == "Resources")
                         Object.DestroyImmediate(child.gameObject);
                 }
-                // 重置内部状态
+                // 重置 resourceParent
                 var rpField = typeof(ResourceScatterer).GetField("resourceParent",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 rpField?.SetValue(rs, null);
-                var piField = typeof(ResourceScatterer).GetField("prefabInstances",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                piField?.SetValue(rs, new System.Collections.Generic.List<GameObject>());
             }
 
-            // Clear buildings
+            // 清理建筑
             if (bs != null)
             {
-                var field = typeof(GridBuildingSystem).GetField("placedBuildings",
+                var placedField = typeof(GridBuildingSystem).GetField("placedBuildings",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                var dict = field?.GetValue(bs) as System.Collections.Generic.Dictionary<Vector2Int, GameObject>;
+                var dict = placedField?.GetValue(bs) as System.Collections.Generic.Dictionary<Vector2Int, GameObject>;
                 if (dict != null)
                 {
                     foreach (var kvp in dict)
