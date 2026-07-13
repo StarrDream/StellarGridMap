@@ -378,6 +378,6 @@ namespace GridMap.Terrain
             grid[x, y] = new TerrainCell { x = x, y = y, height = elevation, moisture = moisture, biomeId = biomeId };
         }
 
-        private bool InBounds(int x, int y) => grid != null && x >= 0 && x < cachedWidth && y >= 0 && y < cachedHeight;
+        public bool InBounds(int x, int y) => grid != null && x >= 0 && x < cachedWidth && y >= 0 && y < cachedHeight;
     }
 }

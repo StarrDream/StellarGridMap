@@ -12,17 +12,21 @@ namespace GridMap.CameraController
         [Header("View Angle")]
         [Range(30f, 90f)]
         public float pitch = 55f;
-        public float distance = 25f;
+        public float distance = 45f;
 
         [Header("Pan")]
-        public float keyboardPanSpeed = 20f;
-        public float edgeScrollSpeed = 15f;
-        public float edgeThreshold = 25f;
+        public float keyboardPanSpeed = 30f;
+        public float edgeScrollSpeed = 20f;
+        public float edgeThreshold = 20f;
+        [Tooltip("Delay in seconds before edge scroll activates (prevents camera drift on game start)")]
+        public float edgeScrollStartDelay = 2f;
+        [Tooltip("Enable edge scrolling with mouse at screen edges")]
+        public bool enableEdgeScroll = true;
 
         [Header("Zoom")]
         public float zoomSpeed = 5f;
-        public float minDistance = 8f;
-        public float maxDistance = 60f;
+        public float minDistance = 10f;
+        public float maxDistance = 120f;
 
         [Header("Drag")]
         public float dragSpeed = 0.08f;
@@ -32,27 +36,36 @@ namespace GridMap.CameraController
 
         [Header("Bounds")]
         public bool clampPosition = true;
-        public Vector2 minBounds = new Vector2(-20, -20);
-        public Vector2 maxBounds = new Vector2(100, 100);
+        public Vector2 minBounds = new Vector2(0, 0);
+        public Vector2 maxBounds = new Vector2(308, 308);
 
         private UnityEngine.Camera cam;
         private Vector3 focusPoint;
         private float currentYaw;
         private float currentDistance;
         private Vector3 dragOrigin;
+        private float startTime;
+        private bool focusInitialized;
 
         void Awake()
         {
             cam = GetComponent<UnityEngine.Camera>();
             cam.orthographic = false;
             cam.nearClipPlane = 0.1f;
-            cam.farClipPlane = 500f;
+            cam.farClipPlane = 1000f;
             currentDistance = distance;
-            focusPoint = transform.position + transform.forward * distance;
+            // Don't initialize focusPoint here — wait for FocusOn() call from GameManager
         }
 
         void Start()
         {
+            startTime = Time.time;
+            if (!focusInitialized)
+            {
+                // Fallback: focus on transform position
+                focusPoint = transform.position;
+                focusPoint.y = 0f;
+            }
             UpdateCameraTransform();
         }
 
@@ -70,8 +83,8 @@ namespace GridMap.CameraController
         {
             float h = Input.GetAxisRaw("Horizontal");
             float v = Input.GetAxisRaw("Vertical");
+            if (Mathf.Abs(h) < 0.01f && Mathf.Abs(v) < 0.01f) return;
 
-            // Pan on the XZ plane relative to camera yaw
             Vector3 forward = GetGroundForward();
             Vector3 right = GetGroundRight();
 
@@ -82,6 +95,12 @@ namespace GridMap.CameraController
 
         private void HandleEdgeScroll()
         {
+            if (!enableEdgeScroll) return;
+            if (Time.time - startTime < edgeScrollStartDelay) return;
+
+            // Don't edge scroll when mouse is over UI
+            if (IsPointerOverUI()) return;
+
             Vector3 mouse = Input.mousePosition;
             Vector3 move = Vector3.zero;
 
@@ -142,7 +161,6 @@ namespace GridMap.CameraController
             float pitchRad = pitch * Mathf.Deg2Rad;
             float yawRad = currentYaw * Mathf.Deg2Rad;
 
-            // Spherical coordinates: offset from focus point
             float horizDist = currentDistance * Mathf.Cos(pitchRad);
             float vertDist = currentDistance * Mathf.Sin(pitchRad);
 
@@ -158,9 +176,9 @@ namespace GridMap.CameraController
 
         private Vector3 GetGroundForward()
         {
-            // Forward projected onto XZ plane
             Vector3 f = transform.forward;
             f.y = 0;
+            if (f.sqrMagnitude < 0.001f) return Vector3.forward;
             return f.normalized;
         }
 
@@ -168,6 +186,7 @@ namespace GridMap.CameraController
         {
             Vector3 r = transform.right;
             r.y = 0;
+            if (r.sqrMagnitude < 0.001f) return Vector3.right;
             return r.normalized;
         }
 
@@ -175,20 +194,16 @@ namespace GridMap.CameraController
         {
             if (!clampPosition) return;
 
-            // Calculate how much the camera can see at the current distance/pitch
-            // This prevents the camera from looking outside the terrain edges
             float pitchRad = pitch * Mathf.Deg2Rad;
             float vertDist = currentDistance * Mathf.Cos(pitchRad);
-            float horizDist = currentDistance * Mathf.Sin(pitchRad);
             float fovRad = cam.fieldOfView * Mathf.Deg2Rad;
             float halfViewV = vertDist * Mathf.Tan(fovRad * 0.5f);
             float aspect = (float)Screen.width / Screen.height;
             float halfViewH = halfViewV * aspect;
 
-            // Clamp so camera never sees beyond terrain
-            float margin = halfViewH * 0.5f;
+            float margin = halfViewH * 0.05f;
             focusPoint.x = Mathf.Clamp(focusPoint.x, minBounds.x + margin, maxBounds.x - margin);
-            float marginZ = halfViewV * 0.5f;
+            float marginZ = halfViewV * 0.05f;
             focusPoint.z = Mathf.Clamp(focusPoint.z, minBounds.y + marginZ, maxBounds.y - marginZ);
             focusPoint.y = 0f;
         }
@@ -198,6 +213,15 @@ namespace GridMap.CameraController
         {
             focusPoint = worldPos;
             focusPoint.y = 0f;
+            focusInitialized = true;
+            UpdateCameraTransform();
+        }
+
+        /// <summary>Set camera distance (zoom level).</summary>
+        public void SetDistance(float dist)
+        {
+            currentDistance = Mathf.Clamp(dist, minDistance, maxDistance);
+            distance = currentDistance;
             UpdateCameraTransform();
         }
 
@@ -206,6 +230,12 @@ namespace GridMap.CameraController
         {
             minBounds = new Vector2(offset, offset);
             maxBounds = new Vector2(offset + mapWidth, offset + mapHeight);
+        }
+
+        private static bool IsPointerOverUI()
+        {
+            return UnityEngine.EventSystems.EventSystem.current != null &&
+                   UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
         }
     }
 }

@@ -20,6 +20,11 @@ MonoBehaviour:
   requiredBiomes: 030000000700000008000000
   forbiddenBiomes: 0100000002000000
   maxSlopeDiff: 1.2
+  costTypeIds: 0100000002000000
+  costAmounts: 0a00000003000000
+  availableRecipes:
+  - {fileID: 11400000, guid: 4922506453407224997bb1a5e4b44d98, type: 2}
+  maxWorkers: 1
   prefab: {fileID: 6937826494917617152, guid: 7b3c3531e5625ca41979d2177ba5bae6, type: 3}
   color: {r: 0.42, g: 0.3, b: 0.15, a: 1}
   height: 1.5

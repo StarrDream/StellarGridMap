@@ -3,6 +3,10 @@ using System.Reflection;
 using GridMap.Terrain;
 using GridMap.Building;
 using GridMap.UI;
+using GridMap.Economy;
+using GridMap.Citizens;
+using GridMap.Survival;
+using GridMap.WorldTime;
 using GridMap.Module.Config;
 
 namespace GridMap.Core
@@ -21,10 +25,20 @@ namespace GridMap.Core
 
         [Header("资源")]
         [SerializeField] private ResourceScatterer resourceScatterer;
+        [SerializeField] private ResourceHarvestSystem harvestSystem;
+        [SerializeField] private ResourceInventory inventory;
 
         [Header("建筑")]
         [SerializeField] private GridBuildingSystem buildingSystem;
+        [SerializeField] private BuildingEconomySystem economySystem;
         [SerializeField] private GameUI gameUI;
+
+        [Header("居民")]
+        [SerializeField] private CitizenSystem citizenSystem;
+
+        [Header("时间与生存")]
+        [SerializeField] private DayNightCycle dayNightCycle;
+        [SerializeField] private SurvivalSystem survivalSystem;
 
         [Header("相机")]
         [SerializeField] private CameraController.TopDownCameraController cameraController;
@@ -117,6 +131,70 @@ namespace GridMap.Core
                     srField?.SetValue(resourceScatterer, System.Array.Find(config.resources, r => r.typeId == 2));
                 }
             }
+
+            // 接线 ResourceHarvestSystem
+            if (harvestSystem != null)
+            {
+                var hType = typeof(ResourceHarvestSystem);
+                var tgField = hType.GetField("terrainGenerator", BindingFlags.NonPublic | BindingFlags.Instance);
+                tgField?.SetValue(harvestSystem, terrainGenerator);
+
+                var tmField = hType.GetField("terrainMesh", BindingFlags.NonPublic | BindingFlags.Instance);
+                tmField?.SetValue(harvestSystem, terrainMesh);
+
+                var rsField = hType.GetField("resourceScatterer", BindingFlags.NonPublic | BindingFlags.Instance);
+                rsField?.SetValue(harvestSystem, resourceScatterer);
+
+                var invField = hType.GetField("inventory", BindingFlags.NonPublic | BindingFlags.Instance);
+                invField?.SetValue(harvestSystem, inventory);
+            }
+
+            // 接线 BuildingEconomySystem
+            if (economySystem != null)
+            {
+                var eType = typeof(BuildingEconomySystem);
+                var invField = eType.GetField("inventory", BindingFlags.NonPublic | BindingFlags.Instance);
+                invField?.SetValue(economySystem, inventory);
+
+                var bsField = eType.GetField("buildingSystem", BindingFlags.NonPublic | BindingFlags.Instance);
+                bsField?.SetValue(economySystem, buildingSystem);
+            }
+
+            // 接线 GridBuildingSystem 的库存引用
+            if (buildingSystem != null)
+            {
+                var type = typeof(GridBuildingSystem);
+                var invField = type.GetField("inventory", BindingFlags.NonPublic | BindingFlags.Instance);
+                invField?.SetValue(buildingSystem, inventory);
+
+                var ecoField = type.GetField("economySystem", BindingFlags.NonPublic | BindingFlags.Instance);
+                ecoField?.SetValue(buildingSystem, economySystem);
+            }
+
+            // 接线 CitizenSystem
+            if (citizenSystem != null)
+            {
+                var cType = typeof(CitizenSystem);
+                var invField = cType.GetField("inventory", BindingFlags.NonPublic | BindingFlags.Instance);
+                invField?.SetValue(citizenSystem, inventory);
+
+                var ecoField = cType.GetField("economySystem", BindingFlags.NonPublic | BindingFlags.Instance);
+                ecoField?.SetValue(citizenSystem, economySystem);
+            }
+
+            // 接线 SurvivalSystem
+            if (survivalSystem != null)
+            {
+                var sType = typeof(SurvivalSystem);
+                var invField = sType.GetField("inventory", BindingFlags.NonPublic | BindingFlags.Instance);
+                invField?.SetValue(survivalSystem, inventory);
+
+                var citField = sType.GetField("citizenSystem", BindingFlags.NonPublic | BindingFlags.Instance);
+                citField?.SetValue(survivalSystem, citizenSystem);
+
+                var dnField = sType.GetField("dayNightCycle", BindingFlags.NonPublic | BindingFlags.Instance);
+                dnField?.SetValue(survivalSystem, dayNightCycle);
+            }
         }
 
         private void GenerateTerrain()
@@ -130,7 +208,7 @@ namespace GridMap.Core
             terrainGenerator.Generate();
 
             if (terrainMesh != null)
-                terrainMesh.GenerateMesh(terrainGenerator.Grid, terrainGenerator.Width, terrainGenerator.Height, terrainData.seed);
+                terrainMesh.GenerateMesh(terrainGenerator.Grid, terrainGenerator.Width, terrainGenerator.Height, terrainData.effectiveSeed);
         }
 
         private void ScatterResources()
@@ -138,7 +216,7 @@ namespace GridMap.Core
             if (resourceScatterer == null) return;
             resourceScatterer.startingAreaCenter = new Vector2Int(terrainGenerator.Width / 2, terrainGenerator.Height / 2);
             resourceScatterer.startingAreaRadius = terrainData.startingAreaRadius;
-            resourceScatterer.SetSeed(terrainData.seed);
+            resourceScatterer.SetSeed(terrainData.effectiveSeed);
             resourceScatterer.globalDensity = terrainData.resourceDensity;
             resourceScatterer.Scatter();
         }
@@ -147,18 +225,30 @@ namespace GridMap.Core
         {
             if (gameUI != null)
                 gameUI.Initialize(buildingSystem, terrainEditor, terrainGenerator, terrainMesh, resourceScatterer);
+            if (gameUI != null && inventory != null)
+                gameUI.SetInventory(inventory);
+            if (gameUI != null && citizenSystem != null)
+                gameUI.SetCitizenSystem(citizenSystem);
+            if (gameUI != null && dayNightCycle != null)
+                gameUI.SetDayNightCycle(dayNightCycle);
+            if (gameUI != null && survivalSystem != null)
+                gameUI.SetSurvivalSystem(survivalSystem);
         }
 
         private void CenterCamera()
         {
             if (cameraController == null) return;
-            // 相机限制在核心区域内，不让玩家看到边界墙
             float coreW = terrainData.coreWidth;
             float coreH = terrainData.coreHeight;
             int border = terrainData.effectiveBorderWidth;
             float cx = border + coreW / 2f;
             float cz = border + coreH / 2f;
             cameraController.SetBounds(coreW + border, coreH + border, border);
+
+            // Set appropriate zoom distance based on map size
+            float mapDiagonal = Mathf.Sqrt(coreW * coreW + coreH * coreH);
+            float targetDistance = Mathf.Clamp(mapDiagonal * 0.2f, 15f, 50f);
+            cameraController.SetDistance(targetDistance);
             cameraController.FocusOn(new Vector3(cx, 0, cz));
         }
     }

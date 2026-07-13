@@ -4,9 +4,8 @@ using UnityEngine;
 namespace GridMap.Terrain
 {
     /// <summary>
-    /// Scatters resource nodes across terrain using GPU instancing (DrawMeshInstanced).
-    /// No per-resource GameObject — all rendering is done via batched mesh draw calls.
-    /// Supports custom prefabs (delegates to GameObject instantiation) and procedural meshes.
+    /// Scatters resource nodes as real GameObjects with distance-based LOD.
+    /// Resources are grouped by spatial chunks; only near-camera chunks are active.
     /// </summary>
     public class ResourceScatterer : MonoBehaviour
     {
@@ -24,102 +23,107 @@ namespace GridMap.Terrain
         public Vector2Int startingAreaCenter = new Vector2Int(-1, -1);
         public float startingAreaRadius = 8f;
         public int seed = 1337;
+        [Tooltip("Global scale multiplier for all resource instances")]
+        public float renderScale = 2.5f;
 
-        // Instanced rendering data
-        private struct ResourceInstance
+        [Header("LOD")]
+        [Tooltip("Resources within this distance are fully visible")]
+        public float lodNearDistance = 40f;
+        [Tooltip("Resources beyond this distance are hidden")]
+        public float lodFarDistance = 80f;
+        [Tooltip("Update interval in seconds for LOD checks")]
+        public float lodUpdateInterval = 0.5f;
+
+        // ─── Internal data ───
+        private struct ResourceEntry
         {
-            public Matrix4x4 matrix;
-            public Vector4 color;
-            public Mesh mesh;
-            public Material material;
+            public GameObject go;
+            public MeshRenderer renderer;
+            public Vector2Int gridPos;
+            public int typeId;
+            public bool harvested;
         }
 
-        private List<ResourceInstance> instances = new List<ResourceInstance>();
-        // 所有资源现在使用 GPU instancing，不再有 prefab GameObjects
-        // prefabInstances 字段已移除
+        private readonly List<ResourceEntry> entries = new();
+        private readonly Dictionary<Vector2Int, ResourceEntry> gridLookup = new();
         private Transform resourceParent;
         private System.Random rng;
+        private Camera mainCam;
+        private float lodTimer;
 
-        // Cached procedural meshes/materials
+        // Spatial chunking for LOD
+        private const int LOD_CHUNK_SIZE = 16;
+        private Dictionary<(int, int), List<int>> lodChunks = new();
+        private int lastCamChunkX = int.MinValue;
+        private int lastCamChunkZ = int.MinValue;
+
+        // Cached procedural meshes/materials (shared across all instances)
         private Mesh treeMesh, stoneMesh;
         private Material treeMat, stoneMat;
 
-        public int ResourceCount => instances.Count;
-
-        // 缓存的渲染分组（只在 Scatter() 时重建，不在 Update() 中每帧重建）
-        private struct RenderGroup
-        {
-            public Mesh mesh;
-            public Material material;
-            public Matrix4x4[] matrices;
-            public Vector4[] colors;
-        }
-        private List<RenderGroup> cachedGroups = new();
-        private bool groupsDirty = true;
+        public int ResourceCount => entries.Count;
+        public int RemainingCount => entries.Count - harvestedCount;
+        private int harvestedCount;
 
         void Update()
         {
-            if (instances.Count == 0) return;
-
-            // 只在脏标记时重建分组
-            if (groupsDirty)
-            {
-                RebuildRenderGroups();
-                groupsDirty = false;
-            }
-
-            // 每帧直接用缓存的分组绘制
-            foreach (var group in cachedGroups)
-            {
-                if (group.mesh == null || group.material == null) continue;
-                var block = new MaterialPropertyBlock();
-                for (int i = 0; i < group.matrices.Length; i += 1023)
-                {
-                    int count = Mathf.Min(1023, group.matrices.Length - i);
-                    var batch = new Matrix4x4[count];
-                    var colorBatch = new Vector4[count];
-                    System.Array.Copy(group.matrices, i, batch, 0, count);
-                    System.Array.Copy(group.colors, i, colorBatch, 0, count);
-                    block.SetVectorArray("_BaseColor", colorBatch);
-                    Graphics.DrawMeshInstanced(group.mesh, 0, group.material, batch, count, block,
-                        UnityEngine.Rendering.ShadowCastingMode.On, true, 0);
-                }
-            }
+            lodTimer += Time.deltaTime;
+            if (lodTimer < lodUpdateInterval) return;
+            lodTimer = 0f;
+            UpdateLOD();
         }
 
-        private void RebuildRenderGroups()
+        private void UpdateLOD()
         {
-            cachedGroups.Clear();
-            var groupMap = new Dictionary<int, List<ResourceInstance>>();
-            foreach (var inst in instances)
+            if (mainCam == null) mainCam = Camera.main;
+            if (mainCam == null) return;
+
+            Vector3 camPos = mainCam.transform.position;
+            int camChunkX = Mathf.FloorToInt(camPos.x / LOD_CHUNK_SIZE);
+            int camChunkZ = Mathf.FloorToInt(camPos.z / LOD_CHUNK_SIZE);
+
+            // Only reprocess if camera moved to a different LOD chunk
+            if (camChunkX == lastCamChunkX && camChunkZ == lastCamChunkZ) return;
+            lastCamChunkX = camChunkX;
+            lastCamChunkZ = camChunkZ;
+
+            int radius = Mathf.CeilToInt(lodFarDistance / LOD_CHUNK_SIZE);
+
+            // Deactivate all, then activate nearby
+            foreach (var entry in entries)
             {
-                int key = inst.mesh.GetInstanceID();
-                if (!groupMap.ContainsKey(key))
-                    groupMap[key] = new List<ResourceInstance>();
-                groupMap[key].Add(inst);
+                if (entry.harvested || entry.go == null) continue;
+                entry.go.SetActive(false);
             }
-            foreach (var kvp in groupMap)
+
+            // Activate resources in nearby LOD chunks
+            for (int dz = -radius; dz <= radius; dz++)
             {
-                if (kvp.Value.Count == 0) continue;
-                var first = kvp.Value[0];
-                var matrices = new Matrix4x4[kvp.Value.Count];
-                var colors = new Vector4[kvp.Value.Count];
-                for (int i = 0; i < kvp.Value.Count; i++)
+                for (int dx = -radius; dx <= radius; dx++)
                 {
-                    matrices[i] = kvp.Value[i].matrix;
-                    colors[i] = kvp.Value[i].color;
+                    int cx = camChunkX + dx;
+                    int cz = camChunkZ + dz;
+                    if (!lodChunks.TryGetValue((cx, cz), out var indices)) continue;
+
+                    float chunkCenterX = (cx + 0.5f) * LOD_CHUNK_SIZE;
+                    float chunkCenterZ = (cz + 0.5f) * LOD_CHUNK_SIZE;
+                    float dist = Vector2.Distance(
+                        new Vector2(chunkCenterX, chunkCenterZ),
+                        new Vector2(camPos.x, camPos.z));
+                    bool visible = dist <= lodFarDistance;
+
+                    foreach (int idx in indices)
+                    {
+                        var entry = entries[idx];
+                        if (entry.harvested || entry.go == null) continue;
+                        entry.go.SetActive(visible);
+                    }
                 }
-                cachedGroups.Add(new RenderGroup
-                {
-                    mesh = first.mesh,
-                    material = first.material,
-                    matrices = matrices,
-                    colors = colors
-                });
             }
         }
 
-        /// <summary>Clear all resources and scatter new ones.</summary>
+        // ════════ Scatter ════════
+
         public void Scatter()
         {
             Clear();
@@ -139,27 +143,29 @@ namespace GridMap.Terrain
             Vector2Int saCenter = startingAreaCenter;
             if (saCenter.x < 0 || saCenter.y < 0) saCenter = new Vector2Int(w / 2, h / 2);
 
-            ScatterResourceInstanced(treeResource, w, h, saCenter);
-            ScatterResourceInstanced(stoneResource, w, h, saCenter);
-            ScatterResourceInstanced(ironResource, w, h, saCenter);
+            ScatterResource(treeResource, w, h, saCenter);
+            ScatterResource(stoneResource, w, h, saCenter);
+            ScatterResource(ironResource, w, h, saCenter);
 
-            Debug.Log("[ResourceScatterer] Scattered " + ResourceCount + " resources (instanced).");
-            groupsDirty = true;
+            // Build LOD spatial index
+            BuildLODIndex();
+
+            Debug.Log($"[ResourceScatterer] Scattered {ResourceCount} resources as GameObjects.");
         }
 
-        private void ScatterResourceInstanced(ResourceNodeSO res, int w, int h, Vector2Int saCenter)
+        private void ScatterResource(ResourceNodeSO res, int w, int h, Vector2Int saCenter)
         {
             if (res == null || res.validBiomes == null || res.validBiomes.Length == 0) return;
 
             float effectiveDensity = res.density * globalDensity;
             var recentPositions = new List<Vector2Int>();
 
-            // 确定使用的 mesh 和 material
+            // Determine mesh and material
             Mesh mesh = treeMesh;
             Material mat = treeMat;
             if (res.proceduralMeshType == 1) { mesh = stoneMesh; mat = stoneMat; }
 
-            // 如果有 prefab，从 prefab 提取 mesh+material，克隆材质并开启 instancing
+            // If prefab exists, extract mesh+material from it
             if (res.prefab != null)
             {
                 var mf = res.prefab.GetComponent<MeshFilter>();
@@ -167,15 +173,11 @@ namespace GridMap.Terrain
                 if (mf != null && mf.sharedMesh != null && mr != null && mr.sharedMaterial != null)
                 {
                     mesh = mf.sharedMesh;
-                    // 克隆材质，开启 GPU instancing（prefab 材质可能没开）
-                    mat = new Material(mr.sharedMaterial);
-                    mat.enableInstancing = true;
+                    mat = mr.sharedMaterial;
                 }
             }
 
             if (mesh == null || mat == null) return;
-            // 确保 instancing 开启
-            if (!mat.enableInstancing) mat.enableInstancing = true;
 
             for (int y = 0; y < h; y++)
             {
@@ -198,38 +200,68 @@ namespace GridMap.Terrain
                     if (tooClose) continue;
                     recentPositions.Add(new Vector2Int(x, y));
 
+                    // Create GameObject
                     Vector3 worldPos = terrainMesh.GridToWorldCenter(x, y);
-                    float heightScale = Mathf.Lerp(res.minHeight, res.maxHeight, (float)rng.NextDouble());
+                    float heightScale = Mathf.Lerp(res.minHeight, res.maxHeight, (float)rng.NextDouble()) * renderScale;
                     float randomRot = (float)rng.NextDouble() * 360f;
 
-                    // GPU instanced rendering (mesh+mat determined above)
-                    if (mesh != null)
+                    var go = new GameObject($"Res_{res.typeId}_{x}_{y}");
+                    go.transform.SetParent(resourceParent, false);
+                    go.transform.position = worldPos;
+                    go.transform.rotation = Quaternion.Euler(0, randomRot, 0);
+                    go.transform.localScale = Vector3.one * heightScale;
+
+                    var mf = go.AddComponent<MeshFilter>();
+                    mf.sharedMesh = mesh;
+
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = mat;
+                    mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                    mr.receiveShadows = true;
+
+                    // Start inactive — LOD system will activate nearby ones
+                    go.SetActive(false);
+
+                    var gridPos = new Vector2Int(x, y);
+                    var entry = new ResourceEntry
                     {
-                        var matrix = Matrix4x4.TRS(worldPos, Quaternion.Euler(0, randomRot, 0), Vector3.one * heightScale);
-                        instances.Add(new ResourceInstance
-                        {
-                            matrix = matrix,
-                            color = res.primaryColor,
-                            mesh = mesh,
-                            material = mat
-                        });
-                    }
+                        go = go,
+                        renderer = mr,
+                        gridPos = gridPos,
+                        typeId = res.typeId,
+                        harvested = false
+                    };
+                    entries.Add(entry);
+                    gridLookup[gridPos] = entry;
                 }
             }
         }
+
+        private void BuildLODIndex()
+        {
+            lodChunks.Clear();
+            for (int i = 0; i < entries.Count; i++)
+            {
+                var entry = entries[i];
+                int cx = entry.gridPos.x / LOD_CHUNK_SIZE;
+                int cz = entry.gridPos.y / LOD_CHUNK_SIZE;
+                var key = (cx, cz);
+                if (!lodChunks.ContainsKey(key))
+                    lodChunks[key] = new List<int>();
+                lodChunks[key].Add(i);
+            }
+        }
+
+        // ════════ Procedural Meshes ════════
 
         private void EnsureProceduralMeshes()
         {
             if (treeMesh == null)
             {
-                // Simple tree: merged trunk + foliage
-                treeMesh = new Mesh { name = "TreeInstanced" };
-                // Build a simple cone-like tree
+                treeMesh = new Mesh { name = "TreeProcedural" };
                 var verts = new List<Vector3>();
                 var tris = new List<int>();
-                // Trunk (thin cylinder)
                 AddCylinder(verts, tris, 0.08f, 0.0f, 0.4f, 6);
-                // Foliage (cone)
                 AddCone(verts, tris, 0.35f, 0.4f, 1.0f, 8);
                 treeMesh.SetVertices(verts);
                 treeMesh.SetTriangles(tris, 0);
@@ -237,13 +269,13 @@ namespace GridMap.Terrain
                 treeMesh.RecalculateBounds();
 
                 var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                treeMat = new Material(shader) { name = "TreeInstancedMat" };
-                treeMat.enableInstancing = true;
+                treeMat = new Material(shader) { name = "TreeMat" };
+                treeMat.color = new Color(0.18f, 0.42f, 0.15f);
             }
 
             if (stoneMesh == null)
             {
-                stoneMesh = new Mesh { name = "StoneInstanced" };
+                stoneMesh = new Mesh { name = "StoneProcedural" };
                 var verts = new List<Vector3>();
                 var tris = new List<int>();
                 AddBox(verts, tris, 0.3f, 0.2f, 0.3f);
@@ -254,8 +286,8 @@ namespace GridMap.Terrain
                 stoneMesh.RecalculateBounds();
 
                 var shader = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-                stoneMat = new Material(shader) { name = "StoneInstancedMat" };
-                stoneMat.enableInstancing = true;
+                stoneMat = new Material(shader) { name = "StoneMat" };
+                stoneMat.color = new Color(0.55f, 0.52f, 0.48f);
             }
         }
 
@@ -309,7 +341,6 @@ namespace GridMap.Terrain
             verts.Add(center + new Vector3(hx, hy, -hz));
             verts.Add(center + new Vector3(hx, hy, hz));
             verts.Add(center + new Vector3(-hx, hy, hz));
-            // 12 triangles
             tris.Add(b + 0); tris.Add(b + 4); tris.Add(b + 5); tris.Add(b + 0); tris.Add(b + 5); tris.Add(b + 1);
             tris.Add(b + 1); tris.Add(b + 5); tris.Add(b + 6); tris.Add(b + 1); tris.Add(b + 6); tris.Add(b + 2);
             tris.Add(b + 2); tris.Add(b + 6); tris.Add(b + 7); tris.Add(b + 2); tris.Add(b + 7); tris.Add(b + 3);
@@ -318,10 +349,23 @@ namespace GridMap.Terrain
             tris.Add(b + 0); tris.Add(b + 1); tris.Add(b + 2); tris.Add(b + 0); tris.Add(b + 2); tris.Add(b + 3);
         }
 
+        // ════════ Clear ════════
+
         public void Clear()
         {
-            instances.Clear();
-            // 清理旧的资源 GameObject
+            foreach (var entry in entries)
+            {
+                if (entry.go != null)
+                {
+                    if (Application.isPlaying) Destroy(entry.go);
+                    else DestroyImmediate(entry.go);
+                }
+            }
+            entries.Clear();
+            gridLookup.Clear();
+            lodChunks.Clear();
+            harvestedCount = 0;
+
             if (resourceParent != null)
             {
                 for (int i = resourceParent.childCount - 1; i >= 0; i--)
@@ -333,10 +377,9 @@ namespace GridMap.Terrain
                         else DestroyImmediate(child.gameObject);
                     }
                 }
-                // 重置引用，让 Scatter() 重新创建
                 resourceParent = null;
             }
-            // 也清理 ResourceScatterer 直接子对象（CleanupScene 残留）
+
             for (int i = transform.childCount - 1; i >= 0; i--)
             {
                 var child = transform.GetChild(i);
@@ -346,11 +389,34 @@ namespace GridMap.Terrain
                     else DestroyImmediate(child.gameObject);
                 }
             }
-            cachedGroups.Clear();
-            groupsDirty = true;
         }
 
         public void SetSeed(int newSeed) { seed = newSeed; }
-    }
 
+        // ════════ Harvesting API ════════
+
+        public bool HasResourceAt(Vector2Int pos) =>
+            gridLookup.TryGetValue(pos, out var entry) && !entry.harvested;
+
+        public int GetResourceTypeIdAt(Vector2Int pos) =>
+            gridLookup.TryGetValue(pos, out var entry) ? entry.typeId : 0;
+
+        public bool HarvestAt(Vector2Int pos)
+        {
+            if (!gridLookup.TryGetValue(pos, out var entry) || entry.harvested)
+                return false;
+
+            // Mark harvested
+            entry.harvested = true;
+            gridLookup[pos] = entry;
+            harvestedCount++;
+
+            // Hide GameObject
+            if (entry.go != null)
+            {
+                entry.go.SetActive(false);
+            }
+            return true;
+        }
+    }
 }

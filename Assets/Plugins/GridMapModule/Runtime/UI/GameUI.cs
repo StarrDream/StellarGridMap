@@ -2,6 +2,10 @@ using UnityEngine;
 using GridMap.Terrain;
 using GridMap.Building;
 using GridMap.Selection;
+using GridMap.Economy;
+using GridMap.Citizens;
+using GridMap.Survival;
+using GridMap.WorldTime;
 
 namespace GridMap.UI
 {
@@ -16,6 +20,10 @@ namespace GridMap.UI
         private TerrainMeshGenerator terrainMesh;
         private ResourceScatterer resourceScatterer;
         private GridSelectionSystem selectionSystem;
+        private ResourceInventory inventory;
+        private CitizenSystem citizenSystem;
+        private DayNightCycle dayNightCycle;
+        private SurvivalSystem survivalSystem;
 
         private bool placementActive;
 
@@ -39,6 +47,7 @@ namespace GridMap.UI
         private MapSize selectedMapSize = MapSize.Medium;
         private string seedInput = "1337";
         private bool showAdvanced;
+        private Texture2D miniBarBgCache;
 
         public void Initialize(
             GridBuildingSystem buildSys, TerrainEditor terrainEdit,
@@ -58,6 +67,23 @@ namespace GridMap.UI
         /// <summary>设置框选系统引用</summary>
         public void SetSelectionSystem(GridSelectionSystem sys) => selectionSystem = sys;
 
+        /// <summary>设置背包引用</summary>
+        public void SetInventory(ResourceInventory inv)
+        {
+            inventory = inv;
+            if (inventory != null)
+                inventory.OnResourceChanged += (id, amt) => { /* trigger repaint */ };
+        }
+
+        /// <summary>设置居民系统引用</summary>
+        public void SetCitizenSystem(CitizenSystem sys) => citizenSystem = sys;
+
+        /// <summary>设置昼夜循环引用</summary>
+        public void SetDayNightCycle(DayNightCycle cycle) => dayNightCycle = cycle;
+
+        /// <summary>设置生存系统引用</summary>
+        public void SetSurvivalSystem(SurvivalSystem sys) => survivalSystem = sys;
+
         private void InitStyles()
         {
             if (stylesReady) return;
@@ -70,7 +96,7 @@ namespace GridMap.UI
             smallLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 11, normal = { textColor = new Color(0.72f, 0.76f, 0.82f) } };
             headerLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 16, fontStyle = FontStyle.Bold, normal = { textColor = new Color(0.55f, 0.75f, 1.0f) } };
             centerLabel = new GUIStyle(GUI.skin.label) { richText = true, fontSize = 13, alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.88f, 0.92f, 0.96f) } };
-            btnStyle = new GUIStyle(GUI.skin.button) { fontSize = 12, fixedHeight = 32, normal = { background = btnTex, textColor = Color.white }, hover = { background = btnHoverTex }, active = { background = btnActiveTex } };
+            btnStyle = new GUIStyle(GUI.skin.button) { fontSize = 12, fixedHeight = 40, normal = { background = btnTex, textColor = Color.white }, hover = { background = btnHoverTex }, active = { background = btnActiveTex } };
             toolBtnStyle = new GUIStyle(btnStyle) { fixedHeight = 30, fontSize = 11 };
             toggleStyle = new GUIStyle(GUI.skin.toggle) { fontSize = 12, normal = { textColor = new Color(0.85f, 0.88f, 0.92f) } };
             stylesReady = true;
@@ -104,12 +130,117 @@ namespace GridMap.UI
                 Event.current.Use();
             }
 
+            // Space 键切换暂停
+            if (Event.current.type == EventType.KeyDown && Event.current.keyCode == KeyCode.Space)
+            {
+                if (dayNightCycle != null)
+                    dayNightCycle.TogglePause();
+                Event.current.Use();
+            }
+
             if (showBuildWin)
                 buildWinRect = GUI.Window(1, buildWinRect, DrawBuildWindow, " 建筑");
             if (showTerrainWin)
                 terrainWinRect = GUI.Window(2, terrainWinRect, DrawTerrainWindow, " 地形");
 
+            DrawResourceBar();
+            DrawTimePanel();
             DrawStatusBar();
+
+            if (survivalSystem != null && survivalSystem.IsGameOver)
+                DrawGameOverScreen();
+        }
+
+        // ─── 时间面板 ───
+
+        private void DrawTimePanel()
+        {
+            if (dayNightCycle == null) return;
+
+            float panelW = 280, panelH = 36;
+            float x = Screen.width / 2f - panelW / 2f;
+            float y = 10;
+            GUI.DrawTexture(new Rect(x, y, panelW, panelH), bgTex);
+
+            // Time string
+            var timeStyle = new GUIStyle(centerLabel) { fontSize = 14 };
+            timeStyle.normal.textColor = dayNightCycle.IsNight
+                ? new Color(0.6f, 0.7f, 1.0f)
+                : new Color(1.0f, 0.9f, 0.6f);
+            GUI.Label(new Rect(x + 8, y, 140, panelH), dayNightCycle.TimeString, timeStyle);
+
+            // Speed buttons
+            float btnX = x + 155;
+            float btnW = 35;
+            string[] speedLabels = { "⏸", "1×", "3×", "10×" };
+            DayNightCycle.TimeSpeed[] speeds =
+            {
+                DayNightCycle.TimeSpeed.Paused,
+                DayNightCycle.TimeSpeed.Normal,
+                DayNightCycle.TimeSpeed.Fast,
+                DayNightCycle.TimeSpeed.VeryFast
+            };
+            for (int i = 0; i < 4; i++)
+            {
+                var style = new GUIStyle(toolBtnStyle) { fixedHeight = 28, fixedWidth = btnW, fontSize = 12 };
+                if (dayNightCycle.Speed == speeds[i])
+                { style.normal.background = btnActiveTex; style.fontStyle = FontStyle.Bold; }
+                if (GUI.Button(new Rect(btnX + i * (btnW + 2), y + 4, btnW, 28), speedLabels[i], style))
+                    dayNightCycle.SetSpeed(speeds[i]);
+            }
+
+            // Survival status (below time)
+            if (survivalSystem != null)
+            {
+                float sy = y + panelH + 2;
+                float sw = panelW, sh = 20;
+                GUI.DrawTexture(new Rect(x, sy, sw, sh), bgTex);
+
+                // Health bar
+                float barW = 80;
+                float healthX = x + 8;
+                DrawMiniBar(healthX, sy + 4, barW, 12, survivalSystem.settlementHealth,
+                    new Color(0.2f, 0.7f, 0.3f), new Color(0.3f, 0.1f, 0.1f), "生命");
+                // Threat bar
+                DrawMiniBar(healthX + barW + 30, sy + 4, barW, 12, survivalSystem.threatLevel,
+                    new Color(0.8f, 0.3f, 0.2f), new Color(0.1f, 0.2f, 0.1f), "威胁");
+            }
+        }
+
+        private void DrawMiniBar(float x, float y, float w, float h, float value,
+            Color fillColor, Color bgColor, string label)
+        {
+            GUI.DrawTexture(new Rect(x, y, w, h), MakeTex(bgColor));
+            GUI.DrawTexture(new Rect(x, y, w * Mathf.Clamp01(value), h), MakeTex(fillColor));
+            var ls = new GUIStyle(smallLabel) { fontSize = 10, alignment = TextAnchor.MiddleCenter };
+            ls.normal.textColor = Color.white;
+            GUI.Label(new Rect(x, y, w, h), $"{label}:{value * 100:F0}%", ls);
+        }
+
+        // ─── 游戏结束 ───
+
+        private void DrawGameOverScreen()
+        {
+            float w = 500, h = 200;
+            float x = Screen.width / 2f - w / 2f;
+            float y = Screen.height / 2f - h / 2f;
+            GUI.DrawTexture(new Rect(x, y, w, h), MakeTex(new Color(0.05f, 0.02f, 0.02f, 0.95f)));
+
+            var titleStyle = new GUIStyle(headerLabel) { fontSize = 28, alignment = TextAnchor.MiddleCenter };
+            titleStyle.normal.textColor = new Color(1f, 0.3f, 0.2f);
+            GUI.Label(new Rect(x, y + 30, w, 40), "殖民地覆灭", titleStyle);
+
+            var reasonStyle = new GUIStyle(centerLabel) { fontSize = 14 };
+            reasonStyle.normal.textColor = new Color(0.8f, 0.7f, 0.6f);
+            GUI.Label(new Rect(x, y + 80, w, 30), survivalSystem.GameOverReason, reasonStyle);
+
+            if (GUI.Button(new Rect(x + w / 2f - 60, y + 130, 120, 36), "重新开始", btnStyle))
+            {
+                survivalSystem.Reset();
+                // Reload scene
+                UnityEngine.SceneManagement.SceneManager.LoadScene(
+                    UnityEngine.SceneManagement.SceneManager.GetActiveScene().buildIndex);
+            }
         }
 
         // ─── 建筑窗口 ───
@@ -140,7 +271,23 @@ namespace GridMap.UI
                         GUILayout.Space(3);
                         GUILayout.Label($"<color=#6fa8ff><b>{cat}</b></color>", smallLabel);
                     }
+                    // Build cost string
+                    string costStr = "";
+                    if (b.costTypeIds != null && b.costTypeIds.Length > 0)
+                    {
+                        var parts = new System.Collections.Generic.List<string>();
+                        for (int i = 0; i < b.costTypeIds.Length; i++)
+                        {
+                            string resName = b.costTypeIds[i] < ResNames.Length ? ResNames[b.costTypeIds[i]] : "?";
+                            int have = inventory != null ? inventory.Get(b.costTypeIds[i]) : 0;
+                            parts.Add($"{resName}{have}/{b.costAmounts[i]}");
+                        }
+                        costStr = string.Join("  ", parts);
+                    }
+
                     string label = $"{b.buildingName}  [{b.size.x}×{b.size.y}]";
+                    if (!string.IsNullOrEmpty(costStr))
+                        label += $"\n<color=#aaaaff>{costStr}</color>";
                     if (GUILayout.Button(label, btnStyle))
                         buildingSystem.StartPlacement(b);
                 }
@@ -278,6 +425,49 @@ namespace GridMap.UI
             GUI.DragWindow(new Rect(0, 0, 10000, 20));
         }
 
+        // ─── 资源栏 ───
+
+        private static readonly string[] ResNames = { "", "木材", "石材", "铁矿", "食物" };
+        private static readonly Color[] ResColors =
+        {
+            Color.white,
+            new Color(0.55f, 0.82f, 0.35f),  // 木材 - 绿
+            new Color(0.70f, 0.70f, 0.72f),  // 石材 - 灰
+            new Color(0.80f, 0.55f, 0.35f),  // 铁矿 - 橙
+            new Color(0.95f, 0.80f, 0.30f),  // 食物 - 黄
+        };
+
+        private void DrawResourceBar()
+        {
+            float barW = 480, barH = 32;
+            float x = Screen.width - barW - 10;
+            float y = 10;
+            GUI.DrawTexture(new Rect(x, y, barW, barH), bgTex);
+
+            // Population info (left side of bar)
+            if (citizenSystem != null)
+            {
+                var popStyle = new GUIStyle(centerLabel) { fontSize = 13 };
+                popStyle.normal.textColor = new Color(0.7f, 0.9f, 1.0f);
+                string popStr = $"人口:{citizenSystem.TotalPopulation} 工人:{citizenSystem.AvailableWorkers}/{citizenSystem.AssignedWorkers}";
+                GUI.Label(new Rect(x + 6, y, 140, barH), popStr, popStyle);
+            }
+
+            // Resources (right side)
+            if (inventory == null) return;
+            float resStart = x + 150;
+            float resW = barW - 150;
+            float itemW = resW / 4f;
+            for (int i = 1; i < ResNames.Length; i++)
+            {
+                int amount = inventory.Get(i);
+                var rect = new Rect(resStart + (i - 1) * itemW, y, itemW, barH);
+                var colorStyle = new GUIStyle(centerLabel) { fontSize = 13 };
+                colorStyle.normal.textColor = ResColors[i];
+                GUI.Label(rect, $"{ResNames[i]} {amount}", colorStyle);
+            }
+        }
+
         // ─── 状态栏 ───
 
         private void DrawStatusBar()
@@ -289,6 +479,8 @@ namespace GridMap.UI
                 hint = $"工具: {GetToolCN(terrainEditor.CurrentTool)}  |  按住左键编辑  |  Tab: 切换面板";
             else if (selectionSystem != null && selectionSystem.mode != GridSelectionSystem.SelectionMode.关闭)
                 hint = $"框选: {selectionSystem.SelectedCount}格  |  左键拖拽选择  |  V: 切换模式  |  C: 清除";
+            else
+                hint = "点击资源采集  |  Tab: 面板  |  Space: 暂停";
 
             if (!string.IsNullOrEmpty(hint))
             {

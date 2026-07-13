@@ -44,9 +44,12 @@ public class TerrainMeshGenerator : MonoBehaviour
             public MeshCollider mc;
             public int startX, startZ; // 世界格子起点
             public int cellsX, cellsZ; // 格子数量
+            public int chunkX, chunkZ; // chunk 索引
         }
         private readonly List<ChunkMesh> chunks = new();
         private Material sharedTerrainMat;
+        private Camera mainCam;
+        private bool frustumCullingEnabled = true;
 
         public const float CellSize = 1f;
 
@@ -62,6 +65,23 @@ public class TerrainMeshGenerator : MonoBehaviour
                     waterPlane.transform.localPosition.x,
                     waterY - 0.1f + wave,
                     waterPlane.transform.localPosition.z);
+            }
+
+            // Frustum culling: hide chunks outside camera view
+            if (frustumCullingEnabled && chunks.Count > 0)
+            {
+                if (mainCam == null) mainCam = Camera.main;
+                if (mainCam != null)
+                {
+                    var planes = GeometryUtility.CalculateFrustumPlanes(mainCam);
+                    foreach (var chunk in chunks)
+                    {
+                        if (chunk.mr == null) continue;
+                        bool visible = GeometryUtility.TestPlanesAABB(planes, chunk.mr.bounds);
+                        if (chunk.go.activeSelf != visible)
+                            chunk.go.SetActive(visible);
+                    }
+                }
             }
         }
 
@@ -143,17 +163,33 @@ public class TerrainMeshGenerator : MonoBehaviour
                     var mf = chunkGO.AddComponent<MeshFilter>();
                     var mr = chunkGO.AddComponent<MeshRenderer>();
                     mr.sharedMaterial = sharedTerrainMat;
-                    var mc = chunkGO.AddComponent<MeshCollider>();
 
                     var mesh = BuildChunkMesh(sx, sz, cellsX, cellsZ);
                     mf.sharedMesh = mesh;
-                    mc.sharedMesh = mesh;
 
-                    chunks.Add(new ChunkMesh
+                    // Only add MeshCollider for chunks near center (interactive zone)
+                    // Distant chunks don't need collision (performance saving)
+                    bool nearCenter = IsChunkNearCenter(cx, cz, chunksX, chunksZ);
+                    if (nearCenter)
                     {
-                        go = chunkGO, mf = mf, mr = mr, mc = mc,
-                        startX = sx, startZ = sz, cellsX = cellsX, cellsZ = cellsZ
-                    });
+                        var mc = chunkGO.AddComponent<MeshCollider>();
+                        mc.sharedMesh = mesh;
+                        chunks.Add(new ChunkMesh
+                        {
+                            go = chunkGO, mf = mf, mr = mr, mc = mc,
+                            startX = sx, startZ = sz, cellsX = cellsX, cellsZ = cellsZ,
+                            chunkX = cx, chunkZ = cz
+                        });
+                    }
+                    else
+                    {
+                        chunks.Add(new ChunkMesh
+                        {
+                            go = chunkGO, mf = mf, mr = mr, mc = null,
+                            startX = sx, startZ = sz, cellsX = cellsX, cellsZ = cellsZ,
+                            chunkX = cx, chunkZ = cz
+                        });
+                    }
                 }
             }
         }
@@ -214,8 +250,11 @@ public class TerrainMeshGenerator : MonoBehaviour
                 var mesh = BuildChunkMesh(chunk.startX, chunk.startZ, chunk.cellsX, chunk.cellsZ);
                 if (chunk.mf.sharedMesh != null) DestroyImmediate(chunk.mf.sharedMesh);
                 chunk.mf.sharedMesh = mesh;
-                chunk.mc.sharedMesh = null;
-                chunk.mc.sharedMesh = mesh;
+                if (chunk.mc != null)
+                {
+                    chunk.mc.sharedMesh = null;
+                    chunk.mc.sharedMesh = mesh;
+                }
             }
             RebuildTexture();
             if (sharedTerrainMat != null) sharedTerrainMat.mainTexture = terrainTexture;
@@ -233,8 +272,11 @@ public class TerrainMeshGenerator : MonoBehaviour
                 var mesh = BuildChunkMesh(chunk.startX, chunk.startZ, chunk.cellsX, chunk.cellsZ);
                 if (chunk.mf.sharedMesh != null) DestroyImmediate(chunk.mf.sharedMesh);
                 chunk.mf.sharedMesh = mesh;
-                chunk.mc.sharedMesh = null;
-                chunk.mc.sharedMesh = mesh;
+                if (chunk.mc != null)
+                {
+                    chunk.mc.sharedMesh = null;
+                    chunk.mc.sharedMesh = mesh;
+                }
             }
         }
 
@@ -298,7 +340,7 @@ public class TerrainMeshGenerator : MonoBehaviour
                     break;
                 }
             }
-            // fallback: 直接计算
+            // fallback: directly calculate from grid data
             return cachedGrid[gridX, gridZ].height * heightScale;
         }
 
@@ -319,10 +361,22 @@ public class TerrainMeshGenerator : MonoBehaviour
             hit = default;
             foreach (var chunk in chunks)
             {
-                if (chunk.mc != null && chunk.mc.Raycast(ray, out hit, maxDistance))
+                if (chunk.mc == null) continue;
+                if (!chunk.go.activeSelf) continue;
+                if (chunk.mc.Raycast(ray, out hit, maxDistance))
                     return true;
             }
             return false;
+        }
+
+        /// <summary>Check if a chunk is near map center (within 60% radius) — used for collider optimization</summary>
+        private bool IsChunkNearCenter(int cx, int cz, int chunksX, int chunksZ)
+        {
+            float dx = cx - chunksX * 0.5f;
+            float dz = cz - chunksZ * 0.5f;
+            float dist = Mathf.Sqrt(dx * dx + dz * dz);
+            float maxDist = Mathf.Min(chunksX, chunksZ) * 0.45f;
+            return dist <= maxDist;
         }
 
         // ════════ 水面 ════════

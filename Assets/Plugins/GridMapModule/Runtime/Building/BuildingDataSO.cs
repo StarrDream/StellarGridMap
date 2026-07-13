@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using GridMap.Terrain;
+using GridMap.Economy;
 
 namespace GridMap.Building
 {
@@ -35,6 +36,18 @@ namespace GridMap.Building
 
         [Header("建造限制")]
         [Range(0f, 5f)] public float maxSlopeDiff = 1.5f;
+
+        [Header("建造消耗")]
+        [Tooltip("建造所需资源类型 ID 列表")]
+        public int[] costTypeIds = { };
+        [Tooltip("对应每格的资源数量")]
+        public int[] costAmounts = { };
+
+        [Header("生产配方")]
+        [Tooltip("此建筑可执行的生产配方")]
+        public ProductionRecipeSO[] availableRecipes = { };
+        [Tooltip("最大工人容纳数")]
+        [Range(0, 10)] public int maxWorkers = 3;
 
         [Header("3D 视觉")]
         public GameObject prefab;

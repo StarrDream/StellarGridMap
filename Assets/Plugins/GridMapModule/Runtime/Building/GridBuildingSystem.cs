@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 using GridMap.Terrain;
+using GridMap.Economy;
+using GridMap.Citizens;
 
 namespace GridMap.Building
 {
@@ -13,6 +15,8 @@ namespace GridMap.Building
         [SerializeField] private TerrainMeshGenerator terrainMesh;
         [SerializeField] private TerrainGenerator terrainGenerator;
         [SerializeField] private Camera mainCamera;
+        [SerializeField] private ResourceInventory inventory;
+        [SerializeField] private BuildingEconomySystem economySystem;
 
         [Header("Available Buildings")]
         [SerializeField] private BuildingDataSO[] availableBuildings;
@@ -32,6 +36,7 @@ namespace GridMap.Building
 
         private GameObject ghostParent;
         private List<MeshRenderer> ghostRenderers = new List<MeshRenderer>();
+        private string lastCostHint;
 
         private readonly HashSet<Vector2Int> occupiedCells = new HashSet<Vector2Int>();
         private readonly Dictionary<Vector2Int, GameObject> placedBuildings = new Dictionary<Vector2Int, GameObject>();
@@ -194,13 +199,30 @@ namespace GridMap.Building
 
             float diff = maxHeight - minHeight;
             if (diff > currentBuilding.maxSlopeDiff) return false;
+
+            // ─── Resource cost check ───
+            if (inventory != null && currentBuilding.costTypeIds != null && currentBuilding.costTypeIds.Length > 0)
+            {
+                if (!inventory.CanAffordAll(currentBuilding.costTypeIds, currentBuilding.costAmounts))
+                    return false;
+            }
+
             return true;
         }
 
         private void TryPlace()
         {
-            if (CanPlace(currentGridPos))
-                PlaceBuilding(currentGridPos);
+            if (!CanPlace(currentGridPos)) return;
+
+            // Consume resource costs before placing
+            if (inventory != null && currentBuilding.costTypeIds != null && currentBuilding.costTypeIds.Length > 0)
+            {
+                if (!inventory.TryConsumeAll(currentBuilding.costTypeIds, currentBuilding.costAmounts))
+                    return; // Should not happen (CanPlace already checked), but failsafe
+            }
+
+            PlaceBuilding(currentGridPos);
+            CancelPlacement();
         }
 
         private void PlaceBuilding(Vector2Int origin)
@@ -241,6 +263,42 @@ namespace GridMap.Building
             var holder = buildingGO.AddComponent<BuildingDataHolder>();
             holder.data = currentBuilding;
             holder.placedSize = currentSize;
+
+            // ─── 注册经济数据 ───
+            if (economySystem != null && currentBuilding.availableRecipes != null && currentBuilding.availableRecipes.Length > 0)
+            {
+                var ecoData = buildingGO.AddComponent<BuildingEconomyData>();
+                ecoData.buildingDef = currentBuilding;
+                ecoData.gridPosition = origin;
+                ecoData.gridSize = currentSize;
+                ecoData.isRotated = isRotated;
+                economySystem.RegisterBuilding(ecoData);
+
+                // 检查是否为住宅建筑（categoryId=1 或配方输出食物）
+                bool isResidential = currentBuilding.categoryId == 1;
+                if (!isResidential && currentBuilding.availableRecipes != null)
+                {
+                    foreach (var recipe in currentBuilding.availableRecipes)
+                    {
+                        if (recipe != null && recipe.outputTypeIds != null)
+                        {
+                            foreach (var oid in recipe.outputTypeIds)
+                                if (oid == 4) { isResidential = true; break; } // 4 = food
+                            if (isResidential) break;
+                        }
+                    }
+                }
+                if (isResidential)
+                {
+                    var housing = buildingGO.AddComponent<CitizenHousing>();
+                    housing.housingCapacity = currentBuilding.maxWorkers;
+                }
+            }
+
+            // ─── 记录运行时修改 ───
+            var runtimeMod = terrainGenerator?.RuntimeMod;
+            if (runtimeMod != null)
+                runtimeMod.PlaceBuilding(origin, currentBuilding.categoryId, currentBuilding.categoryId, currentSize);
 
             for (int dx = 0; dx < currentSize.x; dx++)
                 for (int dy = 0; dy < currentSize.y; dy++)
@@ -489,6 +547,16 @@ namespace GridMap.Building
             {
                 var holder = go.GetComponent<BuildingDataHolder>();
                 Vector2Int size = holder != null ? holder.placedSize : new Vector2Int(1, 1);
+
+                // Unregister economy data
+                var ecoData = go.GetComponent<BuildingEconomyData>();
+                if (ecoData != null && economySystem != null)
+                    economySystem.UnregisterBuilding(ecoData);
+
+                // Remove runtime modification
+                var runtimeMod = terrainGenerator?.RuntimeMod;
+                if (runtimeMod != null)
+                    runtimeMod.RemoveBuilding(origin);
 
                 // Restore terrain
                 RestoreTerrainForBuilding(origin, size);
