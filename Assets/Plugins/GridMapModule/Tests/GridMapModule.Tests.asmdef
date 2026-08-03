@@ -1,0 +1,18 @@
+{
+    "name": "GridMapModule.Tests",
+    "rootNamespace": "GridMap.Module.Tests",
+    "references": [
+        "GridMapModule.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

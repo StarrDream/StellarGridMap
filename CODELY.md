@@ -162,3 +162,18 @@ sysinfo.txt
 - [ ] **No test assemblies** — no edit-mode or play-mode test folders/scripts exist.
 - [ ] **Project purpose** — "GridMap" suggests a grid/tilemap-based game, but the exact genre and gameplay design are undocumented.
 - [ ] **Target platforms** — no platforms have been explicitly configured; the Linux cross-compilation toolchain package suggests potential Linux server builds.
+
+## Codely Structured Memories
+
+### User
+
+### Feedback
+- [2026-08-03 10:35:17] User requirement: Zero reflection allowed at runtime. Editor-time code generation is the preferred pattern — EditorWindow tools generate static C# code (e.g., GridMapGenerated.cs) that runtime code references directly. Asset paths, type IDs, biome IDs, building names etc. should all be code-generated constants, not runtime reflection lookups. **Why:** User wants type safety, IDE navigability, and zero silent failures from field renames. **How to apply:** All new runtime code must avoid System.Reflection; use [SerializeField] + SerializedObject in editor, or generated static classes.
+
+### Project
+- [2026-08-03 10:35:11] Project: GridMap has evolved from a blank 2D template into a full 3D grid-based survival building module. The core plugin lives at Assets/Plugins/GridMapModule/ with 68+ C# files across Runtime/ and Editor/ assemblies (GridMapModule.Runtime.asmdef + GridMapModule.Editor.asmdef). Features: 16-stage MSV world generation pipeline, terrain editing, grid building, resource harvesting, economy, citizens, survival system, day/night cycle. Config assets live at Assets/GridMapConfig/. The project still uses URP 14.0.12 but is now 3D (not 2D).
+- [2026-08-03 14:30:59] Project: GridMapModule refactoring COMPLETED (2026-08-03). All reflection, FindObjectOfType (runtime), hardcoded UI pixel checks, and hardcoded integer ID checks eliminated. New files: GridMapSceneRefs.cs, GridMapCodeGenerator.cs (editor code gen), Generated/GridMapGenerated.cs, README_EN.md, Tests/ (3 test files + asmdef). Key changes: GameManager.EnsureWiring() deleted; all wiring via SerializedObject; type ID lookups replaced with registry GetByName/GetName; BuildingDataSO gained categoryName field; ProductionRecipeSO gained inputTypeNames/outputTypeNames. Compiles 0 error 0 warning. Code generator produces asset paths + BiomeIds/ResourceIds/CategoryIds/BuildingNames constants from SO configs.
+
+
+### Reference
+

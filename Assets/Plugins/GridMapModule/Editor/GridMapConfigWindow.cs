@@ -10,6 +10,7 @@ using GridMap.CameraController;
 using GridMap.UI;
 using GridMap.Core;
 using GridMap.Generation;
+using GridMap.Economy;
 
 namespace GridMap.Module.Editor
 {
@@ -125,7 +126,7 @@ namespace GridMap.Module.Editor
         {
             if (string.IsNullOrEmpty(statusMsg)) return;
             EditorGUILayout.BeginHorizontal("box");
- EditorGUILayout.LabelField(statusMsg);
+            EditorGUILayout.LabelField(statusMsg);
             EditorGUILayout.EndHorizontal();
         }
 
@@ -159,7 +160,8 @@ namespace GridMap.Module.Editor
                 "• 7 个默认建筑 SO (住宅/农场/伐木场等)\n" +
                 "• 2 个默认资源 SO (树木/石头)\n" +
                 "• 场景中创建所有 GameObject 并自动接线\n" +
-                "• 设置相机和灯光\n\n" +
+                "• 设置相机和灯光\n" +
+                "• 生成静态代码 (GridMapGenerated.cs)\n\n" +
                 "完成后在「地形」页点「生成地形预览」", MessageType.Info);
             EditorGUILayout.Space();
 
@@ -179,6 +181,11 @@ namespace GridMap.Module.Editor
                 GenerateTerrainPreview();
             if (GUILayout.Button("🧹 清理地形预览", GUILayout.Height(28)))
                 ClearTerrainPreview();
+
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("代码生成", EditorStyles.boldLabel);
+            if (GUILayout.Button("⚙ 生成静态代码 (GridMapGenerated.cs)", GUILayout.Height(28)))
+                GridMapCodeGenerator.Generate();
         }
 
         // ════════ Tab 1: 地形 ════════
@@ -550,6 +557,8 @@ namespace GridMap.Module.Editor
 
                 b.buildingName = EditorGUILayout.TextField("名称", b.buildingName);
                 DrawTypeSelector("分类", ref b.categoryId, reg);
+                // Sync categoryName from registry for runtime use
+                if (reg != null) b.categoryName = reg.GetName(b.categoryId);
                 b.size = EditorGUILayout.Vector2IntField("尺寸", b.size);
                 b.prefab = (GameObject)EditorGUILayout.ObjectField("预制体", b.prefab, typeof(GameObject), false);
                 b.height = EditorGUILayout.FloatField("高度", b.height);
@@ -693,7 +702,8 @@ namespace GridMap.Module.Editor
             EditorGUILayout.LabelField("存档存在: " + (MapDataSO.HasSaveFile() ? "是" : "否"));
             if (GUILayout.Button("保存当前地图到文件", GUILayout.Height(30)))
             {
-                var gen = FindObjectOfType<TerrainGenerator>();
+                var refs = GridMapSceneRefs.Find();
+                var gen = refs != null ? refs.terrainGenerator : null;
                 if (gen != null && gen.IsGenerated)
                 {
                     var data = ScriptableObject.CreateInstance<MapDataSO>();
@@ -709,14 +719,12 @@ namespace GridMap.Module.Editor
             EditorGUILayout.LabelField("存档存在: " + (BuildingSaveDataSO.HasSaveFile() ? "是" : "否"));
             if (GUILayout.Button("保存当前建筑到文件", GUILayout.Height(30)))
             {
-                var bs = FindObjectOfType<GridBuildingSystem>();
+                var refs = GridMapSceneRefs.Find();
+                var bs = refs != null ? refs.buildingSystem : null;
                 if (bs != null && bs.PlacedCount > 0)
                 {
                     var data = ScriptableObject.CreateInstance<BuildingSaveDataSO>();
-                    var field = typeof(GridBuildingSystem).GetField("placedBuildings",
-                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                    var dict = field?.GetValue(bs) as System.Collections.Generic.Dictionary<Vector2Int, GameObject>;
-                    if (dict != null) data.SaveFromSystem(dict);
+                    data.SaveFromSystem(bs.GetPlacedBuildings());
                     data.SaveToFile();
                     statusMsg = "✅ 建筑数据已保存到 persistentDataPath";
                 }
@@ -727,7 +735,8 @@ namespace GridMap.Module.Editor
             EditorGUILayout.LabelField("编辑器保存 (SO 资产)", EditorStyles.boldLabel);
             if (GUILayout.Button("保存地图数据为 SO 资产", GUILayout.Height(28)))
             {
-                var gen = FindObjectOfType<TerrainGenerator>();
+                var refs = GridMapSceneRefs.Find();
+                var gen = refs != null ? refs.terrainGenerator : null;
                 if (gen != null && gen.IsGenerated)
                 {
                     var data = ScriptableObject.CreateInstance<MapDataSO>();
@@ -738,14 +747,12 @@ namespace GridMap.Module.Editor
             }
             if (GUILayout.Button("保存建筑数据为 SO 资产", GUILayout.Height(28)))
             {
-                var bs = FindObjectOfType<GridBuildingSystem>();
+                var refs = GridMapSceneRefs.Find();
+                var bs = refs != null ? refs.buildingSystem : null;
                 if (bs != null && bs.PlacedCount > 0)
                 {
                     var data = ScriptableObject.CreateInstance<BuildingSaveDataSO>();
-                    var field = typeof(GridBuildingSystem).GetField("placedBuildings",
-                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                    var dict = field?.GetValue(bs) as System.Collections.Generic.Dictionary<Vector2Int, GameObject>;
-                    if (dict != null) data.SaveFromSystem(dict);
+                    data.SaveFromSystem(bs.GetPlacedBuildings());
                     var path = EditorUtility.SaveFilePanelInProject("保存", "BuildingData", "asset", "");
                     if (!string.IsNullOrEmpty(path)) { AssetDatabase.CreateAsset(data, path); AssetDatabase.SaveAssets(); statusMsg = "✅ 已保存 SO"; }
                 }
@@ -774,6 +781,7 @@ namespace GridMap.Module.Editor
                 AutoInitBuildings();
                 AutoInitResources();
                 AutoInitScene();
+                GridMapCodeGenerator.Generate();
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
                 statusMsg = "✅ 全部初始化完成！切到「地形」页点「生成地形预览」";
@@ -830,22 +838,22 @@ namespace GridMap.Module.Editor
         {
             if (config == null) AutoInitConfigs();
             EnsureDir(BasePath + "/Buildings");
-            var defs = new (string name, int catId, int sx, int sy, Color color, float h, float slope)[]
+            var defs = new (string name, int catId, string catName, int sx, int sy, Color color, float h, float slope)[]
             {
-                ("House", 1, 1, 1, new Color(0.72f, 0.50f, 0.28f), 1.5f, 1.0f),
-                ("LargeHouse", 1, 1, 2, new Color(0.68f, 0.45f, 0.22f), 2.0f, 1.2f),
-                ("Farm", 2, 2, 2, new Color(0.55f, 0.78f, 0.20f), 0.5f, 1.0f),
-                ("Barn", 4, 2, 3, new Color(0.55f, 0.45f, 0.35f), 1.8f, 1.5f),
-                ("Woodcutter", 3, 1, 1, new Color(0.38f, 0.25f, 0.12f), 1.2f, 1.0f),
-                ("Sawmill", 3, 1, 2, new Color(0.42f, 0.30f, 0.15f), 1.5f, 1.2f),
-                ("Well", 5, 1, 1, new Color(0.25f, 0.55f, 0.85f), 1.0f, 1.0f),
+                ("House", 1, "住房", 1, 1, new Color(0.72f, 0.50f, 0.28f), 1.5f, 1.0f),
+                ("LargeHouse", 1, "住房", 1, 2, new Color(0.68f, 0.45f, 0.22f), 2.0f, 1.2f),
+                ("Farm", 2, "食物", 2, 2, new Color(0.55f, 0.78f, 0.20f), 0.5f, 1.0f),
+                ("Barn", 4, "仓库", 2, 3, new Color(0.55f, 0.45f, 0.35f), 1.8f, 1.5f),
+                ("Woodcutter", 3, "生产", 1, 1, new Color(0.38f, 0.25f, 0.12f), 1.2f, 1.0f),
+                ("Sawmill", 3, "生产", 1, 2, new Color(0.42f, 0.30f, 0.15f), 1.5f, 1.2f),
+                ("Well", 5, "装饰", 1, 1, new Color(0.25f, 0.55f, 0.85f), 1.0f, 1.0f),
             };
             var list = new System.Collections.Generic.List<BuildingDataSO>();
             foreach (var d in defs)
             {
                 var path = $"{BasePath}/Buildings/{d.name}.asset";
                 var bld = AssetDatabase.LoadAssetAtPath<BuildingDataSO>(path) ?? CreateSO<BuildingDataSO>(path);
-                bld.buildingName = d.name; bld.categoryId = d.catId; bld.size = new Vector2Int(d.sx, d.sy);
+                bld.buildingName = d.name; bld.categoryId = d.catId; bld.categoryName = d.catName; bld.size = new Vector2Int(d.sx, d.sy);
                 bld.color = d.color; bld.height = d.h; bld.maxSlopeDiff = d.slope; bld.requiredBiomes = new[] { 3, 2, 4 };
                 EditorUtility.SetDirty(bld); list.Add(bld);
             }
@@ -877,10 +885,15 @@ namespace GridMap.Module.Editor
         {
             if (config == null) AutoInitConfigs();
             var scene = EditorSceneManager.GetActiveScene();
-            string[] toRemove = { "Terrain", "TerrainGenerator", "BuildingSystem", "TerrainEditor", "ResourceScatterer", "GameUI", "GameManager", "Main Camera", "Directional Light", "WaterPlane", "GridLines", "Buildings", "Resources" };
+            string[] toRemove = { "Terrain", "TerrainGenerator", "BuildingSystem", "TerrainEditor", "ResourceScatterer", "GameUI", "GameManager", "Main Camera", "Directional Light", "WaterPlane", "GridLines", "Buildings", "Resources", "GridMapRoot" };
             foreach (var name in toRemove) { var go = GameObject.Find(name); if (go != null) Object.DestroyImmediate(go); }
 
+            // Create root with GridMapSceneRefs
+            var rootGO = new GameObject("GridMapRoot");
+            var refs = rootGO.AddComponent<GridMapSceneRefs>();
+
             var terrainGO = new GameObject("Terrain");
+            terrainGO.transform.SetParent(rootGO.transform, false);
             terrainGO.AddComponent<MeshFilter>(); terrainGO.AddComponent<MeshRenderer>(); terrainGO.AddComponent<MeshCollider>();
             var terrainMesh = terrainGO.AddComponent<TerrainMeshGenerator>();
             var tmSO = new SerializedObject(terrainMesh);
@@ -890,6 +903,7 @@ namespace GridMap.Module.Editor
             tmSO.ApplyModifiedProperties();
 
             var genGO = new GameObject("TerrainGenerator");
+            genGO.transform.SetParent(rootGO.transform, false);
             var gen = genGO.AddComponent<TerrainGenerator>();
             var genSO = new SerializedObject(gen);
             genSO.FindProperty("terrainData").objectReferenceValue = config.terrainConfig;
@@ -897,48 +911,66 @@ namespace GridMap.Module.Editor
             genSO.ApplyModifiedProperties();
 
             var teGO = new GameObject("TerrainEditor");
+            teGO.transform.SetParent(rootGO.transform, false);
             var te = teGO.AddComponent<TerrainEditor>();
             var teSO = new SerializedObject(te);
             teSO.FindProperty("terrainMesh").objectReferenceValue = terrainMesh;
             teSO.FindProperty("terrainGenerator").objectReferenceValue = gen;
-            var camGO = GameObject.Find("Main Camera") ?? new GameObject("Main Camera");
-            if (camGO.GetComponent<Camera>() == null) camGO.AddComponent<Camera>();
+            var camGO = new GameObject("Main Camera");
             camGO.tag = "MainCamera";
-            if (camGO.GetComponent<AudioListener>() == null) camGO.AddComponent<AudioListener>();
-            teSO.FindProperty("mainCamera").objectReferenceValue = camGO.GetComponent<Camera>();
+            var cam = camGO.AddComponent<Camera>();
+            camGO.AddComponent<AudioListener>();
+            teSO.FindProperty("mainCamera").objectReferenceValue = cam;
             teSO.ApplyModifiedProperties();
 
             var rsGO = new GameObject("ResourceScatterer");
+            rsGO.transform.SetParent(rootGO.transform, false);
             var rs = rsGO.AddComponent<ResourceScatterer>();
             var rsSO = new SerializedObject(rs);
             rsSO.FindProperty("terrainGenerator").objectReferenceValue = gen;
             rsSO.FindProperty("terrainMesh").objectReferenceValue = terrainMesh;
-            if (config.resources != null) { rsSO.FindProperty("treeResource").objectReferenceValue = System.Array.Find(config.resources, r => r.typeId == 1);
-            rsSO.FindProperty("stoneResource").objectReferenceValue = System.Array.Find(config.resources, r => r.typeId == 2); }
+            if (config.resources != null) {
+                rsSO.FindProperty("treeResource").objectReferenceValue = System.Array.Find(config.resources, r => r.displayName == "树木");
+                rsSO.FindProperty("stoneResource").objectReferenceValue = System.Array.Find(config.resources, r => r.displayName == "石头");
+            }
             rsSO.ApplyModifiedProperties();
 
             var bsGO = new GameObject("BuildingSystem");
+            bsGO.transform.SetParent(rootGO.transform, false);
             var bs = bsGO.AddComponent<GridBuildingSystem>();
             var bsSO = new SerializedObject(bs);
             bsSO.FindProperty("terrainMesh").objectReferenceValue = terrainMesh;
             bsSO.FindProperty("terrainGenerator").objectReferenceValue = gen;
-            bsSO.FindProperty("mainCamera").objectReferenceValue = camGO.GetComponent<Camera>();
+            bsSO.FindProperty("mainCamera").objectReferenceValue = cam;
+            bsSO.FindProperty("categoryRegistry").objectReferenceValue = config.buildingCategoryRegistry;
+            bsSO.FindProperty("resourceTypeRegistry").objectReferenceValue = config.resourceTypeRegistry;
             if (config.buildings != null) { var ap = bsSO.FindProperty("availableBuildings"); ap.arraySize = config.buildings.Length; for (int i = 0; i < config.buildings.Length; i++) ap.GetArrayElementAtIndex(i).objectReferenceValue = config.buildings[i]; }
             bsSO.ApplyModifiedProperties();
 
-            var uiGO = new GameObject("GameUI"); uiGO.AddComponent<GameUI>();
+            var uiGO = new GameObject("GameUI");
+            uiGO.transform.SetParent(rootGO.transform, false);
+            var gameUI = uiGO.AddComponent<GameUI>();
+            var uiSO = new SerializedObject(gameUI);
+            uiSO.FindProperty("buildingSystem").objectReferenceValue = bs;
+            uiSO.FindProperty("terrainEditor").objectReferenceValue = te;
+            uiSO.FindProperty("terrainGenerator").objectReferenceValue = gen;
+            uiSO.FindProperty("terrainMesh").objectReferenceValue = terrainMesh;
+            uiSO.FindProperty("resourceScatterer").objectReferenceValue = rs;
+            uiSO.FindProperty("resourceTypeRegistry").objectReferenceValue = config.resourceTypeRegistry;
+            uiSO.ApplyModifiedProperties();
 
-            var cam = camGO.GetComponent<Camera>();
             cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.52f, 0.68f, 0.85f);
             cam.orthographic = false; cam.fieldOfView = 50f; cam.allowHDR = false; cam.allowMSAA = false;
-            if (camGO.GetComponent<TopDownCameraController>() == null) camGO.AddComponent<TopDownCameraController>();
+            var camCtrl = camGO.AddComponent<CameraController.TopDownCameraController>();
 
             var lightGO = new GameObject("Directional Light");
+            lightGO.transform.SetParent(rootGO.transform, false);
             lightGO.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
             var light = lightGO.AddComponent<Light>();
             light.type = LightType.Directional; light.intensity = 1.3f; light.color = new Color(1.0f, 0.95f, 0.82f); light.shadows = LightShadows.Soft;
 
             var gmGO = new GameObject("GameManager");
+            gmGO.transform.SetParent(rootGO.transform, false);
             var gm = gmGO.AddComponent<GameManager>();
             var gmSO = new SerializedObject(gm);
             gmSO.FindProperty("config").objectReferenceValue = config;
@@ -948,9 +980,21 @@ namespace GridMap.Module.Editor
             gmSO.FindProperty("terrainEditor").objectReferenceValue = te;
             gmSO.FindProperty("resourceScatterer").objectReferenceValue = rs;
             gmSO.FindProperty("buildingSystem").objectReferenceValue = bs;
-            gmSO.FindProperty("gameUI").objectReferenceValue = uiGO.GetComponent<GameUI>();
-            gmSO.FindProperty("cameraController").objectReferenceValue = camGO.GetComponent<TopDownCameraController>();
+            gmSO.FindProperty("gameUI").objectReferenceValue = gameUI;
+            gmSO.FindProperty("cameraController").objectReferenceValue = camCtrl;
             gmSO.ApplyModifiedProperties();
+
+            // Populate GridMapSceneRefs
+            var refsSO = new SerializedObject(refs);
+            refsSO.FindProperty("terrainGenerator").objectReferenceValue = gen;
+            refsSO.FindProperty("terrainMesh").objectReferenceValue = terrainMesh;
+            refsSO.FindProperty("terrainEditor").objectReferenceValue = te;
+            refsSO.FindProperty("resourceScatterer").objectReferenceValue = rs;
+            refsSO.FindProperty("buildingSystem").objectReferenceValue = bs;
+            refsSO.FindProperty("gameUI").objectReferenceValue = gameUI;
+            refsSO.FindProperty("gameManager").objectReferenceValue = gm;
+            refsSO.FindProperty("cameraController").objectReferenceValue = camCtrl;
+            refsSO.ApplyModifiedProperties();
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
@@ -1057,13 +1101,21 @@ namespace GridMap.Module.Editor
             EditorGUILayout.Space();
             if (GUILayout.Button("应用到场景", GUILayout.Height(30)))
             {
-                var overlay = FindObjectOfType<DebugOverlayView>();
+                var refs = GridMapSceneRefs.Find();
+                DebugOverlayView overlay = refs != null ? refs.debugOverlay : null;
                 if (overlay == null)
                 {
                     var go = new GameObject("DebugOverlay");
+                    if (refs != null) go.transform.SetParent(refs.transform, false);
                     overlay = go.AddComponent<DebugOverlayView>();
-                    UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(
-                        UnityEditor.SceneManagement.EditorSceneManager.GetActiveScene());
+                    // Wire terrainGen via SerializedObject
+                    if (refs != null && refs.terrainGenerator != null)
+                    {
+                        var ovSO = new SerializedObject(overlay);
+                        ovSO.FindProperty("terrainGen").objectReferenceValue = refs.terrainGenerator;
+                        ovSO.ApplyModifiedProperties();
+                    }
+                    EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
                 }
                 overlay.SetLayer(debugLayer);
                 statusMsg = debugLayer == DebugOverlayView.DebugLayer.关闭
@@ -1073,7 +1125,8 @@ namespace GridMap.Module.Editor
             // 生成报告
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("生成报告", EditorStyles.boldLabel);
-            var gen = FindObjectOfType<TerrainGenerator>();
+            var sceneRefs = GridMapSceneRefs.Find();
+            var gen = sceneRefs != null ? sceneRefs.terrainGenerator : null;
             if (gen != null && gen.IsGenerated)
             {
                 var report = gen.Report;
@@ -1107,21 +1160,21 @@ namespace GridMap.Module.Editor
         private void GenerateTerrainPreview()
         {
             if (config?.terrainConfig == null) { statusMsg = "❌ 请先初始化"; return; }
-            var gen = FindObjectOfType<TerrainGenerator>();
-            var mesh = FindObjectOfType<TerrainMeshGenerator>();
+            var refs = GridMapSceneRefs.Find();
+            var gen = refs != null ? refs.terrainGenerator : null;
+            var mesh = refs != null ? refs.terrainMesh : null;
             if (gen == null || mesh == null) { statusMsg = "❌ 未找到场景对象，请先初始化场景"; return; }
-            var field = typeof(TerrainGenerator).GetField("terrainData", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            field?.SetValue(gen, config.terrainConfig);
-            var brField = typeof(TerrainGenerator).GetField("biomeRegistry", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            brField?.SetValue(gen, config.biomeRegistry);
-            var meshBrField = typeof(TerrainMeshGenerator).GetField("biomeRegistry", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            meshBrField?.SetValue(mesh, config.biomeRegistry);
-            var meshSlField = typeof(TerrainMeshGenerator).GetField("seaLevel");
-            meshSlField?.SetValue(mesh, config.terrainConfig.seaLevel);
-            var meshHsField = typeof(TerrainMeshGenerator).GetField("heightScale");
-            meshHsField?.SetValue(mesh, config.terrainConfig.heightScale);
+
+            // Use public setters instead of reflection
+            gen.SetTerrainData(config.terrainConfig);
+            gen.SetBiomeRegistry(config.biomeRegistry);
+            mesh.SetBiomeRegistry(config.biomeRegistry);
+            mesh.seaLevel = config.terrainConfig.seaLevel;
+            mesh.heightScale = config.terrainConfig.heightScale;
+
             gen.Generate();
             mesh.GenerateMesh(gen.Grid, gen.Width, gen.Height, config.terrainConfig.seed);
+
             var camCtrl = Camera.main?.GetComponent<TopDownCameraController>();
             if (camCtrl != null)
             {
@@ -1130,7 +1183,8 @@ namespace GridMap.Module.Editor
                 camCtrl.SetBounds(coreW, coreW, border);
                 camCtrl.FocusOn(new Vector3(border + coreW / 2f, 0, border + coreW / 2f));
             }
-            var rs = FindObjectOfType<ResourceScatterer>();
+
+            var rs = refs != null ? refs.resourceScatterer : null;
             if (rs != null)
             {
                 int border = config.terrainConfig.effectiveBorderWidth;
@@ -1145,55 +1199,24 @@ namespace GridMap.Module.Editor
 
         private void ClearTerrainPreview()
         {
-            var mesh = FindObjectOfType<TerrainMeshGenerator>();
-            var rs = FindObjectOfType<ResourceScatterer>();
-            var bs = FindObjectOfType<GridBuildingSystem>();
+            var refs = GridMapSceneRefs.Find();
+            var mesh = refs != null ? refs.terrainMesh : null;
+            var rs = refs != null ? refs.resourceScatterer : null;
+            var bs = refs != null ? refs.buildingSystem : null;
 
             // 清理地形（chunk 子对象）
             if (mesh != null) mesh.Clear();
 
-            // 清理资源
+            // 清理资源 (使用公共方法，不再用反射)
             if (rs != null)
             {
                 rs.Clear();
-                // 确保所有 Resources 子对象都被清理
-                for (int i = rs.transform.childCount - 1; i >= 0; i--)
-                {
-                    var child = rs.transform.GetChild(i);
-                    if (child.name == "Resources")
-                        Object.DestroyImmediate(child.gameObject);
-                }
-                // 重置 resourceParent
-                var rpField = typeof(ResourceScatterer).GetField("resourceParent",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                rpField?.SetValue(rs, null);
+                rs.ResetResourceParent();
             }
 
-            // 清理建筑
+            // 清理建筑 (使用公共方法，不再用反射)
             if (bs != null)
-            {
-                var placedField = typeof(GridBuildingSystem).GetField("placedBuildings",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                var dict = placedField?.GetValue(bs) as System.Collections.Generic.Dictionary<Vector2Int, GameObject>;
-                if (dict != null)
-                {
-                    foreach (var kvp in dict)
-                        if (kvp.Value != null) Object.DestroyImmediate(kvp.Value);
-                    dict.Clear();
-                }
-                var occField = typeof(GridBuildingSystem).GetField("occupiedCells",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                var occSet = occField?.GetValue(bs) as System.Collections.Generic.HashSet<Vector2Int>;
-                occSet?.Clear();
-            }
-
-            // Clear water plane
-            var waterGO = GameObject.Find("WaterPlane");
-            if (waterGO != null) Object.DestroyImmediate(waterGO);
-
-            // Clear grid lines
-            var gridGO = GameObject.Find("GridLines");
-            if (gridGO != null) Object.DestroyImmediate(gridGO);
+                bs.ClearAllBuildings();
 
             statusMsg = "🧹 地形预览已清理";
             Debug.Log("[GridMap] 地形预览已清理");

@@ -26,6 +26,9 @@ public class TerrainMeshGenerator : MonoBehaviour
         [Header("Refs")]
         [SerializeField] private BiomeRegistrySO biomeRegistry;
 
+        /// <summary>Set biome registry at runtime (replaces reflection).</summary>
+        public void SetBiomeRegistry(BiomeRegistrySO registry) { biomeRegistry = registry; }
+
         // ─── 内部状态 ───
         private GameObject waterPlane;
         private Texture2D terrainTexture;

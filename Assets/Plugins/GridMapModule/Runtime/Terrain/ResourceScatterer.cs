@@ -63,6 +63,13 @@ namespace GridMap.Terrain
 
         public int ResourceCount => entries.Count;
         public int RemainingCount => entries.Count - harvestedCount;
+
+        /// <summary>Expose resource parent for editor cleanup (replaces reflection).</summary>
+        public Transform ResourceParent => resourceParent;
+
+        /// <summary>Reset resource parent reference (replaces reflection).</summary>
+        public void ResetResourceParent() { resourceParent = null; }
+
         private int harvestedCount;
 
         void Update()

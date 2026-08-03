@@ -1,5 +1,6 @@
 using UnityEngine;
 using GridMap.Terrain;
+using GridMap.Module;
 
 namespace GridMap.Generation
 {
@@ -28,13 +29,16 @@ namespace GridMap.Generation
         public DebugLayer currentLayer = DebugLayer.关闭;
         public float opacity = 0.7f;
 
-        private TerrainGenerator terrainGen;
+        [SerializeField] private TerrainGenerator terrainGen;
         private Texture2D overlayTexture;
         private bool textureDirty = true;
 
         void Awake()
         {
-            terrainGen = FindObjectOfType<TerrainGenerator>();
+            // terrainGen is assigned via SerializedField in the editor.
+            // Fallback for runtime-created overlays only.
+            if (terrainGen == null)
+                terrainGen = GetComponentInParent<GridMapSceneRefs>()?.terrainGenerator;
         }
 
         void Update()

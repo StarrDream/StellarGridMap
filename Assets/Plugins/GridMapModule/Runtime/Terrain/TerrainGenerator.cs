@@ -3,6 +3,7 @@ using UnityEngine;
 using GridMap.Generation;
 using GridMap.Terrain;
 using GridMap.Building;
+using GridMap.Module.Data;
 
 namespace GridMap.Terrain
 {
@@ -319,6 +320,42 @@ namespace GridMap.Terrain
         }
 
         public bool IsWalkable(int x, int y) => GetPathfindingCost(x, y) < 255;
+
+        // ─── 公共设置 API (替代反射) ───
+
+        public void SetTerrainData(TerrainDataSO data) { terrainData = data; }
+        public void SetBiomeRegistry(BiomeRegistrySO registry) { biomeRegistry = registry; }
+        public void SetResourceConfigs(ResourceNodeSO[] configs) { resourceConfigs = configs; }
+        public void SetBuildingConfigs(BuildingDataSO[] configs) { buildingConfigs = configs; }
+
+        /// <summary>从 MapDataSO 恢复地形数据 (存档加载)</summary>
+        public void LoadFromMapData(MapDataSO data)
+        {
+            if (data == null || !data.HasData) return;
+            _ctx = new WorldGenerationContext(
+                terrainData ?? ScriptableObject.CreateInstance<TerrainDataSO>(),
+                biomeRegistry);
+            cachedWidth = data.width;
+            cachedHeight = data.height;
+            var hm = data.HeightMap;
+            var mm = data.MoistureMap;
+            var types = data.TerrainTypes;
+            grid = new TerrainCell[cachedWidth, cachedHeight];
+            for (int y = 0; y < cachedHeight; y++)
+                for (int x = 0; x < cachedWidth; x++)
+                {
+                    grid[x, y] = new TerrainCell
+                    {
+                        x = x, y = y,
+                        height = hm != null ? hm[x, y] : 0f,
+                        moisture = mm != null ? mm[x, y] : 0f,
+                        biomeId = types != null ? types[x, y] : 0
+                    };
+                    if (hm != null) _ctx.HeightField.HeightMap[x, y] = hm[x, y];
+                    if (mm != null) _ctx.HeightField.MoistureMap[x, y] = mm[x, y];
+                    if (types != null) _ctx.HeightField.BiomeMap[x, y] = types[x, y];
+                }
+        }
 
         // ─── 编辑 API ───
 

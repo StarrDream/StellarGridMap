@@ -22,6 +22,8 @@ namespace GridMap.Building
         public string buildingName = "新建筑";
         [Tooltip("建筑分类 ID，对应 TypeDefRegistrySO 中的 id")]
         public int categoryId;
+        [Tooltip("建筑分类名称（由编辑器自动填充，运行时用于替代 ID 比较）")]
+        public string categoryName = "";
         [TextArea] public string description = "";
 
         [Header("尺寸 (网格)")]

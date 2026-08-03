@@ -16,11 +16,15 @@ namespace GridMap.Economy
         [Tooltip("输入资源类型 ID 列表 (对应 ResourceNodeSO.typeId)")]
         public int[] inputTypeIds = { };
         public int[] inputAmounts = { };
+        [Tooltip("输入资源类型名称（由编辑器自动填充）")]
+        public string[] inputTypeNames = { };
 
         [Header("输出资源")]
         [Tooltip("输出资源类型 ID 列表")]
         public int[] outputTypeIds = { 1 };
         public int[] outputAmounts = { 1 };
+        [Tooltip("输出资源类型名称（由编辑器自动填充，运行时用于替代 ID 比较）")]
+        public string[] outputTypeNames = { };
 
         [Header("生产参数")]
         [Tooltip("生产一次所需秒数")]
@@ -44,25 +48,16 @@ namespace GridMap.Economy
             if (inputTypeIds != null && inputTypeIds.Length > 0)
             {
                 for (int i = 0; i < inputTypeIds.Length; i++)
-                    sb.Append($"{inputAmounts[i]}×{GetResourceName(inputTypeIds[i])}");
+                    sb.Append($"{inputAmounts[i]}×{(inputTypeNames != null && i < inputTypeNames.Length ? inputTypeNames[i] : inputTypeIds[i].ToString())}");
                 sb.Append(" → ");
             }
             if (outputTypeIds != null && outputTypeIds.Length > 0)
             {
                 for (int i = 0; i < outputTypeIds.Length; i++)
-                    sb.Append($"{outputAmounts[i]}×{GetResourceName(outputTypeIds[i])}");
+                    sb.Append($"{outputAmounts[i]}×{(outputTypeNames != null && i < outputTypeNames.Length ? outputTypeNames[i] : outputTypeIds[i].ToString())}");
             }
             sb.Append($"] {productionTime:F0}s/{workersRequired}人");
             return sb.ToString();
         }
-
-        private static string GetResourceName(int typeId) => typeId switch
-        {
-            1 => "木",
-            2 => "石",
-            3 => "铁",
-            4 => "食",
-            _ => typeId.ToString()
-        };
     }
 }

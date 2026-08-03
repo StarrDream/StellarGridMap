@@ -1,4 +1,5 @@
 using UnityEngine;
+using GridMap.Module;
 
 namespace GridMap.WorldTime
 {
@@ -40,8 +41,11 @@ namespace GridMap.WorldTime
         void Start()
         {
             CurrentTimeOfDay = startTimeOfDay;
+            // directionalLight is assigned via SerializedField in the editor.
+            // Fallback: try parent GridMapSceneRefs.
             if (directionalLight == null)
-                directionalLight = FindFirstObjectByType<Light>();
+                directionalLight = GetComponentInParent<GridMapSceneRefs>()?
+                    .GetComponentInChildren<Light>();
             UpdateLighting();
         }
 

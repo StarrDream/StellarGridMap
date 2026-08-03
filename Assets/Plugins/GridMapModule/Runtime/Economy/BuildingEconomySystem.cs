@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using GridMap.Building;
+using GridMap.Terrain;
 
 namespace GridMap.Economy
 {
@@ -13,6 +14,7 @@ namespace GridMap.Economy
         [Header("References")]
         [SerializeField] private ResourceInventory inventory;
         [SerializeField] private GridBuildingSystem buildingSystem;
+        [SerializeField] private TypeDefRegistrySO categoryRegistry;
 
         [Header("Settings")]
         [Tooltip("生产更新间隔（秒），避免每帧大量计算")]
@@ -100,7 +102,7 @@ namespace GridMap.Economy
                 building.assignedWorkers = building.activeRecipe.workersRequired;
 
             // Add warehouse bonus
-            if (building.buildingDef != null && building.buildingDef.categoryId == 4) // 4 = 仓储
+            if (building.buildingDef != null && building.buildingDef.categoryName == "仓库")
                 inventory?.AddWarehouseBonus();
         }
 
@@ -110,7 +112,7 @@ namespace GridMap.Economy
             if (building == null) return;
             activeBuildings.Remove(building);
 
-            if (building.buildingDef != null && building.buildingDef.categoryId == 4)
+            if (building.buildingDef != null && building.buildingDef.categoryName == "仓库")
                 inventory?.RemoveWarehouseBonus();
         }
 

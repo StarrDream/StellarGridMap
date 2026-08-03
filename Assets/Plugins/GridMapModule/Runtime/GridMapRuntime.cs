@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using GridMap.Module.Config;
 using GridMap.Module.Data;
@@ -29,20 +30,13 @@ namespace GridMap.Module
         public void GenerateTerrain(TerrainConfigSO terrainConfig)
         {
             if (terrainGenerator == null || terrainConfig == null) return;
-            // Assign terrain config
-            var field = typeof(TerrainGenerator).GetField("terrainData",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            field?.SetValue(terrainGenerator, terrainConfig);
+            terrainGenerator.SetTerrainData(terrainConfig);
 
-            // Assign biome registry from config
             if (config?.biomeRegistry != null)
-            {
-                var brField = typeof(TerrainGenerator).GetField("biomeRegistry",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                brField?.SetValue(terrainGenerator, config.biomeRegistry);
-            }
+                terrainGenerator.SetBiomeRegistry(config.biomeRegistry);
 
             terrainGenerator.Generate();
+
             if (terrainMesh != null)
             {
                 terrainMesh.seaLevel = terrainConfig.seaLevel;
@@ -67,8 +61,8 @@ namespace GridMap.Module
 
         public void LoadMapData(MapDataSO data)
         {
-            if (data == null || !data.HasData) return;
-            // Rebuild mesh from loaded data
+            if (data == null || !data.HasData || terrainGenerator == null) return;
+            terrainGenerator.LoadFromMapData(data);
             if (terrainMesh != null)
                 terrainMesh.RebuildMesh();
         }
@@ -79,10 +73,7 @@ namespace GridMap.Module
         {
             if (buildingSystem == null || building == null) return;
             buildingSystem.StartPlacement(building);
-            // Place directly
-            var placeMethod = typeof(GridBuildingSystem).GetMethod("PlaceBuilding",
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            placeMethod?.Invoke(buildingSystem, new object[] { pos });
+            buildingSystem.PlaceBuilding(pos);
         }
 
         public void RemoveBuilding(Vector2Int pos) => buildingSystem?.RemoveBuilding(pos);
@@ -90,21 +81,46 @@ namespace GridMap.Module
         public List<BuildingPlacementData> GetAllBuildings()
         {
             var result = new List<BuildingPlacementData>();
-            // Would iterate buildingSystem.placedBuildings
+            if (buildingSystem == null) return result;
+            var placed = buildingSystem.GetPlacedBuildings();
+            foreach (var kvp in placed)
+            {
+                if (kvp.Value == null) continue;
+                var holder = kvp.Value.GetComponent<BuildingDataHolder>();
+                if (holder == null) continue;
+                result.Add(new BuildingPlacementData
+                {
+                    originX = kvp.Key.x,
+                    originY = kvp.Key.y,
+                    sizeX = holder.placedSize.x,
+                    sizeY = holder.placedSize.y,
+                    rotated = holder.placedSize != holder.data.size,
+                    buildingName = holder.data.buildingName,
+                    category = holder.data.categoryId.ToString()
+                });
+            }
             return result;
         }
 
         public BuildingSaveDataSO SaveBuildings()
         {
             var data = ScriptableObject.CreateInstance<BuildingSaveDataSO>();
-            // Would call data.SaveFromSystem(buildingSystem.placedBuildings)
+            if (buildingSystem != null)
+                data.SaveFromSystem(buildingSystem.GetPlacedBuildings());
             return data;
         }
 
         public void LoadBuildings(BuildingSaveDataSO data)
         {
-            if (data == null || !data.HasData) return;
-            // Would iterate placements and recreate buildings
+            if (data == null || !data.HasData || buildingSystem == null) return;
+            buildingSystem.ClearAllBuildings();
+            foreach (var p in data.placements)
+            {
+                var building = buildingSystem.AvailableBuildings?.FirstOrDefault(b => b.buildingName == p.buildingName);
+                if (building == null) continue;
+                buildingSystem.StartPlacement(building);
+                buildingSystem.PlaceBuilding(new Vector2Int(p.originX, p.originY));
+            }
         }
 
         // ─── 资源 ───
@@ -130,12 +146,9 @@ namespace GridMap.Module
             if (config?.terrainConfig != null)
                 GenerateTerrain(config.terrainConfig);
 
-            // Wire biome registry to mesh generator
             if (config?.biomeRegistry != null && terrainMesh != null)
             {
-                var brField = typeof(TerrainMeshGenerator).GetField("biomeRegistry",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-                brField?.SetValue(terrainMesh, config.biomeRegistry);
+                terrainMesh.SetBiomeRegistry(config.biomeRegistry);
                 terrainMesh.seaLevel = config.terrainConfig.seaLevel;
                 terrainMesh.heightScale = config.terrainConfig.heightScale;
             }

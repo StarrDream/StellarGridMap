@@ -46,6 +46,18 @@ namespace GridMap.Terrain
         public Color GetColor(int id) => Get(id)?.color ?? Color.white;
         public int Count => defs.Count;
 
+        /// <summary>Lookup a type definition by display name. Returns null if not found.</summary>
+        public TypeDef GetByName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (var d in defs)
+                if (d.displayName == name) return d;
+            return null;
+        }
+
+        /// <summary>Get type ID by display name. Returns -1 if not found.</summary>
+        public int GetIdByName(string name) => GetByName(name)?.id ?? -1;
+
         public int[] GetAllIds() { var r = new int[defs.Count]; for (int i = 0; i < defs.Count; i++) r[i] = defs[i].id; return r; }
         public string[] GetAllNames() { var r = new string[defs.Count]; for (int i = 0; i < defs.Count; i++) r[i] = defs[i].displayName; return r; }
 

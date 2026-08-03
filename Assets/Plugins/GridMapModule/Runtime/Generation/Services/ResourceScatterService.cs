@@ -103,10 +103,10 @@ namespace GridMap.Generation
                         float cellDensity = resConfig.density * globalDensity;
                         // 密度修正：坡度大减少
                         cellDensity *= (1f - hf.SlopeMap[x, y] * 0.5f);
-                        // 区域适宜性加成：农业适宜区树木密度偏低，工业区矿物密度偏高
-                        if (resConfig.typeId == 1) // 树木
+                        // 区域适宜性加成：树木( proceduralMeshType==0 )偏农业区，石头( ==1 )偏工业区
+                        if (resConfig.proceduralMeshType == 0)
                             cellDensity *= (0.5f + zones.AgricultureSuitability[x, y] * 0.5f);
-                        else if (resConfig.typeId == 2) // 石头
+                        else if (resConfig.proceduralMeshType == 1)
                             cellDensity *= (0.5f + zones.IndustrialSuitability[x, y] * 0.5f);
 
                         if ((float)rng.NextDouble() < cellDensity)

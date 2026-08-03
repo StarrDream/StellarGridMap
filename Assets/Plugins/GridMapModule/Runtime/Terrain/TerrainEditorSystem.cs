@@ -208,7 +208,8 @@ namespace GridMap.Terrain
 
         private static bool IsMouseOverUI()
         {
-            return Input.mousePosition.x < 560 && Input.mousePosition.y < Screen.height - 40;
+            return UnityEngine.EventSystems.EventSystem.current != null &&
+                   UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
         }
     }
 }

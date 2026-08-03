@@ -18,6 +18,9 @@ namespace GridMap.Economy
         [SerializeField] private TerrainMeshGenerator terrainMesh;
         [SerializeField] private ResourceScatterer resourceScatterer;
         [SerializeField] private ResourceInventory inventory;
+        [SerializeField] private GridBuildingSystem buildingSystem;
+        [SerializeField] private TerrainEditor terrainEditor;
+        [SerializeField] private TypeDefRegistrySO resourceTypeRegistry;
 
         [Header("Harvest Settings")]
         [SerializeField] private float maxRaycastDistance = 500f;
@@ -33,9 +36,6 @@ namespace GridMap.Economy
 
         private Camera cam;
         private float lastHarvestTime;
-
-        // Resource type names for display
-        private static readonly string[] TypeNameCN = { "", "木材", "石材", "铁矿", "食物" };
 
         void Awake()
         {
@@ -58,11 +58,9 @@ namespace GridMap.Economy
             if (!gridPos.HasValue) return;
 
             // Check if a building is being placed — defer to GridBuildingSystem
-            var buildingSys = FindObjectOfType<GridBuildingSystem>();
-            if (buildingSys != null && buildingSys.IsPlacing) return;
+            if (buildingSystem != null && buildingSystem.IsPlacing) return;
 
             // Check if terrain editor is active
-            var terrainEditor = FindObjectOfType<TerrainEditor>();
             if (terrainEditor != null && terrainEditor.IsActive) return;
 
             Vector2Int pos = gridPos.Value;
@@ -96,7 +94,7 @@ namespace GridMap.Economy
             worldPos.y = terrainMesh.GetCellWorldHeight(gridPos.x, gridPos.y);
 
             // Show floating text
-            string resName = typeId < TypeNameCN.Length ? TypeNameCN[typeId] : "资源";
+            string resName = resourceTypeRegistry != null ? resourceTypeRegistry.GetName(typeId) : "资源";
             SpawnFloatingText(worldPos + Vector3.up * floatTextHeight, $"+{amount} {resName}");
 
             // Dust effect
@@ -214,8 +212,9 @@ namespace GridMap.Economy
             // Procedural click sound via AudioSource
             var src = GetComponent<AudioSource>();
             if (src == null) return;
-            // Simple pitch variation by resource type
-            float pitch = typeId == 1 ? 1.0f : typeId == 2 ? 0.7f : 0.85f;
+            // Simple pitch variation: look up resource display name for variation
+            string rn = resourceTypeRegistry != null ? resourceTypeRegistry.GetName(typeId) : "";
+            float pitch = rn == "树木" ? 1.0f : rn == "石头" ? 0.7f : 0.85f;
             src.pitch = pitch;
             src.PlayOneShot(src.clip, 0.5f);
         }

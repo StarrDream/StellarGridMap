@@ -14,12 +14,13 @@ namespace GridMap.UI
     /// </summary>
     public class GameUI : MonoBehaviour
     {
-        private GridBuildingSystem buildingSystem;
-        private TerrainEditor terrainEditor;
-        private TerrainGenerator terrainGenerator;
-        private TerrainMeshGenerator terrainMesh;
-        private ResourceScatterer resourceScatterer;
-        private GridSelectionSystem selectionSystem;
+        [SerializeField] private GridBuildingSystem buildingSystem;
+        [SerializeField] private TerrainEditor terrainEditor;
+        [SerializeField] private TerrainGenerator terrainGenerator;
+        [SerializeField] private TerrainMeshGenerator terrainMesh;
+        [SerializeField] private ResourceScatterer resourceScatterer;
+        [SerializeField] private GridSelectionSystem selectionSystem;
+        [SerializeField] private TypeDefRegistrySO resourceTypeRegistry;
         private ResourceInventory inventory;
         private CitizenSystem citizenSystem;
         private DayNightCycle dayNightCycle;
@@ -59,7 +60,7 @@ namespace GridMap.UI
             terrainGenerator = terrainGen;
             terrainMesh = meshGen;
             resourceScatterer = scatterer;
-            selectionSystem = FindObjectOfType<GridSelectionSystem>();
+            // selectionSystem is assigned via SerializedField; use setter as fallback
             if (buildingSystem != null)
                 buildingSystem.OnPlacementModeChanged += a => placementActive = a;
         }
@@ -278,7 +279,7 @@ namespace GridMap.UI
                         var parts = new System.Collections.Generic.List<string>();
                         for (int i = 0; i < b.costTypeIds.Length; i++)
                         {
-                            string resName = b.costTypeIds[i] < ResNames.Length ? ResNames[b.costTypeIds[i]] : "?";
+                            string resName = resourceTypeRegistry != null ? resourceTypeRegistry.GetName(b.costTypeIds[i]) : b.costTypeIds[i].ToString();
                             int have = inventory != null ? inventory.Get(b.costTypeIds[i]) : 0;
                             parts.Add($"{resName}{have}/{b.costAmounts[i]}");
                         }
@@ -427,16 +428,6 @@ namespace GridMap.UI
 
         // ─── 资源栏 ───
 
-        private static readonly string[] ResNames = { "", "木材", "石材", "铁矿", "食物" };
-        private static readonly Color[] ResColors =
-        {
-            Color.white,
-            new Color(0.55f, 0.82f, 0.35f),  // 木材 - 绿
-            new Color(0.70f, 0.70f, 0.72f),  // 石材 - 灰
-            new Color(0.80f, 0.55f, 0.35f),  // 铁矿 - 橙
-            new Color(0.95f, 0.80f, 0.30f),  // 食物 - 黄
-        };
-
         private void DrawResourceBar()
         {
             float barW = 480, barH = 32;
@@ -453,18 +444,22 @@ namespace GridMap.UI
                 GUI.Label(new Rect(x + 6, y, 140, barH), popStr, popStyle);
             }
 
-            // Resources (right side)
+            // Resources (right side) — dynamically from registry
             if (inventory == null) return;
             float resStart = x + 150;
             float resW = barW - 150;
-            float itemW = resW / 4f;
-            for (int i = 1; i < ResNames.Length; i++)
+            if (resourceTypeRegistry == null || resourceTypeRegistry.Count == 0) return;
+            int resCount = resourceTypeRegistry.Count;
+            float itemW = resW / resCount;
+            var allIds = resourceTypeRegistry.GetAllIds();
+            for (int i = 0; i < allIds.Length; i++)
             {
-                int amount = inventory.Get(i);
-                var rect = new Rect(resStart + (i - 1) * itemW, y, itemW, barH);
+                int tid = allIds[i];
+                int amount = inventory.Get(tid);
+                var rect = new Rect(resStart + i * itemW, y, itemW, barH);
                 var colorStyle = new GUIStyle(centerLabel) { fontSize = 13 };
-                colorStyle.normal.textColor = ResColors[i];
-                GUI.Label(rect, $"{ResNames[i]} {amount}", colorStyle);
+                colorStyle.normal.textColor = resourceTypeRegistry.GetColor(tid);
+                GUI.Label(rect, $"{resourceTypeRegistry.GetName(tid)} {amount}", colorStyle);
             }
         }
 

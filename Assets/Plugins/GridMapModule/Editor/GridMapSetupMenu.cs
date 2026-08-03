@@ -11,13 +11,13 @@ using GridMap.WorldTime;
 using GridMap.UI;
 using GridMap.CameraController;
 using GridMap.Module.Config;
-using System.Reflection;
+using GridMap.Module;
 
 namespace GridMap.Module.Editor
 {
     /// <summary>
     /// One-click setup menu for GridMap plugin.
-    /// Creates all runtime GameObjects, wires references, configures defaults.
+    /// Creates all runtime GameObjects, wires references via SerializedObject, configures defaults.
     /// Menu: Tools/GridMap/一键安装
     /// </summary>
     public static class GridMapSetupMenu
@@ -25,18 +25,22 @@ namespace GridMap.Module.Editor
         [MenuItem("Tools/GridMap/一键安装运行时系统")]
         public static void SetupRuntimeSystems()
         {
-            var gm = Object.FindObjectOfType<GameManager>();
+            var refs = GridMapSceneRefs.Find();
+            var gm = refs != null ? refs.gameManager : Object.FindObjectOfType<GameManager>();
             if (gm == null)
             {
                 Debug.LogError("[GridMapSetup] GameManager not found in scene!");
                 return;
             }
 
+            var gmSO = new SerializedObject(gm);
+            var config = gmSO.FindProperty("config").objectReferenceValue as GridMapConfigSO;
+
             // 1. ResourceInventory
             var invGO = new GameObject("ResourceInventory");
             invGO.transform.SetParent(gm.transform, false);
             var inventory = invGO.AddComponent<ResourceInventory>();
-            SetPrivateField(gm, "inventory", inventory);
+            gmSO.FindProperty("inventory").objectReferenceValue = inventory;
 
             // 2. ResourceHarvestSystem on Main Camera
             var cam = Camera.main;
@@ -51,36 +55,60 @@ namespace GridMap.Module.Editor
                     audioSrc = cam.gameObject.AddComponent<AudioSource>();
                     audioSrc.playOnAwake = false;
                 }
-                SetPrivateField(gm, "harvestSystem", harvest);
+                gmSO.FindProperty("harvestSystem").objectReferenceValue = harvest;
+                // Wire registries to harvest system
+                var harvestSO = new SerializedObject(harvest);
+                if (config != null)
+                {
+                    harvestSO.FindProperty("resourceTypeRegistry").objectReferenceValue = config.resourceTypeRegistry;
+                    harvestSO.FindProperty("buildingSystem").objectReferenceValue = refs?.buildingSystem;
+                    harvestSO.FindProperty("terrainEditor").objectReferenceValue = refs?.terrainEditor;
+                }
+                harvestSO.ApplyModifiedProperties();
             }
 
             // 3. BuildingEconomySystem
             var ecoGO = new GameObject("BuildingEconomySystem");
             ecoGO.transform.SetParent(gm.transform, false);
             var economy = ecoGO.AddComponent<BuildingEconomySystem>();
-            SetPrivateField(gm, "economySystem", economy);
+            gmSO.FindProperty("economySystem").objectReferenceValue = economy;
+            // Wire category registry to economy system
+            if (config != null)
+            {
+                var ecoSO = new SerializedObject(economy);
+                ecoSO.FindProperty("categoryRegistry").objectReferenceValue = config.buildingCategoryRegistry;
+                ecoSO.ApplyModifiedProperties();
+            }
 
             // 4. CitizenSystem
             var citGO = new GameObject("CitizenSystem");
             citGO.transform.SetParent(gm.transform, false);
             var citizens = citGO.AddComponent<CitizenSystem>();
-            SetPrivateField(gm, "citizenSystem", citizens);
+            gmSO.FindProperty("citizenSystem").objectReferenceValue = citizens;
 
             // 5. DayNightCycle on Directional Light
-            var dirLight = Object.FindObjectOfType<Light>();
-            if (dirLight != null)
+            var dirLightGO = GameObject.Find("Directional Light");
+            if (dirLightGO == null)
             {
-                var dayNight = dirLight.gameObject.GetComponent<DayNightCycle>();
-                if (dayNight == null)
-                    dayNight = dirLight.gameObject.AddComponent<DayNightCycle>();
-                SetPrivateField(gm, "dayNightCycle", dayNight);
+                dirLightGO = new GameObject("Directional Light");
+                dirLightGO.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+                var light = dirLightGO.AddComponent<Light>();
+                light.type = LightType.Directional;
+                light.intensity = 1.3f;
+                light.color = new Color(1.0f, 0.95f, 0.82f);
             }
+            var dayNight = dirLightGO.GetComponent<DayNightCycle>();
+            if (dayNight == null)
+                dayNight = dirLightGO.AddComponent<DayNightCycle>();
+            gmSO.FindProperty("dayNightCycle").objectReferenceValue = dayNight;
 
             // 6. SurvivalSystem
             var survGO = new GameObject("SurvivalSystem");
             survGO.transform.SetParent(gm.transform, false);
             var survival = survGO.AddComponent<SurvivalSystem>();
-            SetPrivateField(gm, "survivalSystem", survival);
+            gmSO.FindProperty("survivalSystem").objectReferenceValue = survival;
+
+            gmSO.ApplyModifiedProperties();
 
             // Mark scene dirty and save
             var scene = EditorSceneManager.GetActiveScene();
@@ -102,6 +130,7 @@ namespace GridMap.Module.Editor
             woodcut.recipeName = "伐木";
             woodcut.outputTypeIds = new[] { 1 };
             woodcut.outputAmounts = new[] { 2 };
+            woodcut.outputTypeNames = new[] { "树木" };
             woodcut.productionTime = 5f;
             woodcut.workersRequired = 1;
             woodcut.description = "砍伐树木产出木材";
@@ -112,6 +141,7 @@ namespace GridMap.Module.Editor
             quarry.recipeName = "采石";
             quarry.outputTypeIds = new[] { 2 };
             quarry.outputAmounts = new[] { 1 };
+            quarry.outputTypeNames = new[] { "石头" };
             quarry.productionTime = 8f;
             quarry.workersRequired = 1;
             quarry.description = "开采石头";
@@ -122,6 +152,7 @@ namespace GridMap.Module.Editor
             farm.recipeName = "种植";
             farm.outputTypeIds = new[] { 4 };
             farm.outputAmounts = new[] { 3 };
+            farm.outputTypeNames = new[] { "食物" };
             farm.productionTime = 10f;
             farm.workersRequired = 2;
             farm.description = "种植作物产出食物";
@@ -132,8 +163,10 @@ namespace GridMap.Module.Editor
             sawmill.recipeName = "锯木加工";
             sawmill.inputTypeIds = new[] { 1 };
             sawmill.inputAmounts = new[] { 2 };
+            sawmill.inputTypeNames = new[] { "树木" };
             sawmill.outputTypeIds = new[] { 1 };
             sawmill.outputAmounts = new[] { 4 };
+            sawmill.outputTypeNames = new[] { "树木" };
             sawmill.productionTime = 6f;
             sawmill.workersRequired = 1;
             sawmill.description = "原木加工为木板，产量翻倍";
@@ -144,6 +177,7 @@ namespace GridMap.Module.Editor
             wellRecipe.recipeName = "水井捕鱼";
             wellRecipe.outputTypeIds = new[] { 4 };
             wellRecipe.outputAmounts = new[] { 1 };
+            wellRecipe.outputTypeNames = new[] { "食物" };
             wellRecipe.productionTime = 12f;
             wellRecipe.workersRequired = 1;
             wellRecipe.description = "水井旁可捕鱼获取少量食物";
@@ -226,13 +260,6 @@ namespace GridMap.Module.Editor
             }
             b.availableRecipes = recipes.ToArray();
             EditorUtility.SetDirty(b);
-        }
-
-        private static void SetPrivateField(object obj, string fieldName, object value)
-        {
-            var field = obj.GetType().GetField(fieldName,
-                BindingFlags.NonPublic | BindingFlags.Instance);
-            field?.SetValue(obj, value);
         }
     }
 }

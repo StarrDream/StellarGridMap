@@ -300,7 +300,8 @@ namespace GridMap.Selection
 
         private bool IsPointerOverUI()
         {
-            return Input.mousePosition.x < 270 && Input.mousePosition.y > Screen.height - 540;
+            return UnityEngine.EventSystems.EventSystem.current != null &&
+                   UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
         }
 
         /// <summary>切换模式</summary>

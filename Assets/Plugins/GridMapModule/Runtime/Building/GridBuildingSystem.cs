@@ -17,6 +17,8 @@ namespace GridMap.Building
         [SerializeField] private Camera mainCamera;
         [SerializeField] private ResourceInventory inventory;
         [SerializeField] private BuildingEconomySystem economySystem;
+        [SerializeField] private TypeDefRegistrySO categoryRegistry;
+        [SerializeField] private TypeDefRegistrySO resourceTypeRegistry;
 
         [Header("Available Buildings")]
         [SerializeField] private BuildingDataSO[] availableBuildings;
@@ -225,7 +227,8 @@ namespace GridMap.Building
             CancelPlacement();
         }
 
-        private void PlaceBuilding(Vector2Int origin)
+        /// <summary>Place building at grid position. Public for API use (replaces reflection).</summary>
+        public void PlaceBuilding(Vector2Int origin)
         {
             // ─── 1. 计算平台高度 ───
             float sumHeight = 0f;
@@ -274,16 +277,16 @@ namespace GridMap.Building
                 ecoData.isRotated = isRotated;
                 economySystem.RegisterBuilding(ecoData);
 
-                // 检查是否为住宅建筑（categoryId=1 或配方输出食物）
-                bool isResidential = currentBuilding.categoryId == 1;
+                // 检查是否为住宅建筑（分类名为"住房"或配方输出食物）
+                bool isResidential = currentBuilding.categoryName == "住房";
                 if (!isResidential && currentBuilding.availableRecipes != null)
                 {
                     foreach (var recipe in currentBuilding.availableRecipes)
                     {
-                        if (recipe != null && recipe.outputTypeIds != null)
+                        if (recipe != null && recipe.outputTypeNames != null)
                         {
-                            foreach (var oid in recipe.outputTypeIds)
-                                if (oid == 4) { isResidential = true; break; } // 4 = food
+                            for (int oi = 0; oi < recipe.outputTypeNames.Length; oi++)
+                                if (recipe.outputTypeNames[oi] == "食物") { isResidential = true; break; }
                             if (isResidential) break;
                         }
                     }
@@ -534,6 +537,28 @@ namespace GridMap.Building
 
         public bool IsCellOccupied(Vector2Int cell) => occupiedCells.Contains(cell);
 
+        /// <summary>Expose placed buildings dictionary for save/load (replaces reflection).</summary>
+        public Dictionary<Vector2Int, GameObject> GetPlacedBuildings() => placedBuildings;
+
+        /// <summary>Expose occupied cells for external queries (replaces reflection).</summary>
+        public HashSet<Vector2Int> GetOccupiedCells() => occupiedCells;
+
+        /// <summary>Clear all placed buildings and free occupied cells.</summary>
+        public void ClearAllBuildings()
+        {
+            foreach (var kvp in placedBuildings)
+            {
+                if (kvp.Value != null)
+                {
+                    if (Application.isPlaying) Destroy(kvp.Value);
+                    else DestroyImmediate(kvp.Value);
+                }
+            }
+            placedBuildings.Clear();
+            occupiedCells.Clear();
+            originalHeights.Clear();
+        }
+
         public BuildingDataSO GetBuildingAt(Vector2Int origin)
         {
             if (placedBuildings.TryGetValue(origin, out var go))
@@ -571,7 +596,8 @@ namespace GridMap.Building
 
         private static bool IsMouseOverUI()
         {
-            return Input.mousePosition.x < 560 && Input.mousePosition.y < Screen.height - 40;
+            return UnityEngine.EventSystems.EventSystem.current != null &&
+                   UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
         }
     }
 
